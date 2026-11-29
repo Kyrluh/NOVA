@@ -8,6 +8,7 @@ abstract final class ProviderPresets {
     'http://liveprotv.com',
     'http://4kib.xyz',
     'http://usica.space',
+    'http://rwq22.space',
   ];
   static const kyrluPassword = String.fromEnvironment('NOVA_KYRLU_PASSWORD');
   static bool get kyrluAvailable => kyrluPassword.isNotEmpty;
