@@ -542,6 +542,10 @@ class _FakeSources extends ChangeNotifier implements SourceController {
   @override
   List<SourceSummary> get sources => List.unmodifiable(_sources);
   @override
+  bool get hasConfiguredSources => _sources.isNotEmpty;
+  @override
+  bool get catalogLoading => false;
+  @override
   bool get isInitializing => false;
   @override
   Set<String> get busyIds => {};
