@@ -18,6 +18,51 @@ import 'package:nova_iptv/ui/tv/tv_widgets.dart';
 import 'package:nova_iptv/ui/pages/details_dialog.dart';
 
 void main() {
+  testWidgets('TV watchlist adds, opens and removes a film from its details', (
+    tester,
+  ) async {
+    final app = await _start(tester);
+    await tester.tap(find.byKey(const ValueKey('tv-nav-movies')));
+    await tester.pumpAndSettle();
+    final card = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key as ValueKey<String>).value.startsWith('tv-card-'),
+        )
+        .hitTestable()
+        .first;
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter à Ma liste'));
+    await tester.pumpAndSettle();
+    expect(app.watchlistItems, hasLength(1));
+    expect(app.favorites, isEmpty);
+    final film = app.watchlistItems.single;
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('tv-nav-watchlist'));
+    final navigation = find
+        .ancestor(
+          of: find.byKey(const ValueKey('tv-nav-movies')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.drag(navigation, const Offset(0, -210));
+    await tester.pumpAndSettle();
+    expect(list.hitTestable(), findsOneWidget);
+    await tester.tap(list.hitTestable());
+    await tester.pumpAndSettle();
+    expect(tester.widget<TvCatalog>(find.byType(TvCatalog)).items, [film]);
+    final saved = find.byKey(ValueKey('tv-card-${film.id}'));
+    expect(saved.hitTestable(), findsOneWidget);
+    await tester.tap(saved);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirer de Ma liste'));
+    await tester.pumpAndSettle();
+    expect(app.watchlistItems, isEmpty);
+  });
+
   testWidgets(
     'TV entry focuses and reveals the requested channel instead of the first',
     (tester) async {

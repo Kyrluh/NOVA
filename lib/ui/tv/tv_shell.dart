@@ -50,6 +50,7 @@ class _NovaTvShellState extends State<NovaTvShell> {
     'trends': ('Tendances', Icons.trending_up),
     'resume': ('Reprendre', Icons.history_rounded),
     'favorites': ('Favoris', Icons.favorite_border),
+    'watchlist': ('Ma liste', Icons.bookmark_border),
     'history': ('Historique', Icons.history),
     'search': ('Recherche', Icons.search),
     'sources': ('Sources', Icons.cloud_outlined),
@@ -400,6 +401,9 @@ class _NovaTvShellState extends State<NovaTvShell> {
     'resume' => _catalog(app.resumeItems),
     'favorites' => _catalog(
       app.items.where((i) => app.favorites.contains(i.id)).toList(),
+    ),
+    'watchlist' => _catalog(
+      app.watchlistItems.where((item) => item.kind != MediaKind.live).toList(),
     ),
     'history' => _catalog(_history()),
     'search' => TvCatalog(

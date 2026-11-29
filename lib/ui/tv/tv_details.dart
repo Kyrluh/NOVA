@@ -280,6 +280,24 @@ class _TvDetailsState extends State<TvDetails> {
                                           : 'Ajouter aux favoris',
                                     ),
                                   ),
+                                  if (_item.kind != MediaKind.live)
+                                    OutlinedButton.icon(
+                                      key: const ValueKey(
+                                        'tv-details-watchlist',
+                                      ),
+                                      onPressed: () =>
+                                          app.toggleWatchlist(_item),
+                                      icon: Icon(
+                                        app.isWatchlisted(_item)
+                                            ? Icons.bookmark
+                                            : Icons.bookmark_border,
+                                      ),
+                                      label: Text(
+                                        app.isWatchlisted(_item)
+                                            ? 'Retirer de Ma liste'
+                                            : 'Ajouter à Ma liste',
+                                      ),
+                                    ),
                                   if (app.canResume(_item))
                                     TextButton(
                                       onPressed: () =>
