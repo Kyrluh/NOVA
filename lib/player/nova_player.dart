@@ -18,6 +18,7 @@ import 'player_chrome.dart';
 import 'android_player_host.dart';
 import 'android_video_environment.dart';
 import 'android_session_player.dart';
+import 'intro_skip.dart';
 import 'seek_coordinator.dart';
 import 'tv_channel_panel.dart';
 import 'tv_media3_player.dart';
@@ -143,6 +144,7 @@ class _NovaPlayerState extends State<NovaPlayer>
   final _focus = FocusNode(debugLabel: 'Lecteur NOVA');
   final _fullscreenFocus = FocusNode(debugLabel: 'Lecteur NOVA plein écran');
   final _tvPauseFocus = FocusNode(debugLabel: 'TV playback controls');
+  final _tvIntroFocus = FocusNode(debugLabel: 'TV skip intro');
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _health = PlaybackHealth();
   final _chrome = PlayerChrome();
@@ -175,6 +177,9 @@ class _NovaPlayerState extends State<NovaPlayer>
   bool _fullscreenBusy = false;
   bool _showInfo = false;
   int _generation = 0;
+  List<PlaybackChapter> _nativeChapters = const [];
+  bool _readingChapters = false;
+  int _chapterProbeSecond = -1;
   int _activeGeneration = -1;
   int _lastProgressSecond = -1;
   double _audibleVolume = 80;
@@ -260,6 +265,7 @@ class _NovaPlayerState extends State<NovaPlayer>
       final backend = widget.backendFactory?.call();
       if (backend == null && _isAndroid && widget.television) {
         _tvMedia3 = TvMedia3Player(isLive: widget.isLive);
+        _tvMedia3!.chapterList.addListener(_refresh);
       }
       final player =
           backend?.player ??
@@ -336,6 +342,7 @@ class _NovaPlayerState extends State<NovaPlayer>
           if (_disposed) return;
           if (_activeGeneration == _generation) {
             _health.advance(position, playing: player.state.playing);
+            _probeChapters(player, position);
           }
           _refresh();
           if (!_opening &&
@@ -365,6 +372,81 @@ class _NovaPlayerState extends State<NovaPlayer>
   void _watch<T>(Stream<T> stream) {
     _subscriptions.add(stream.listen((_) => _refresh()));
   }
+
+  void _probeChapters(Player player, Duration position) {
+    final native = player.platform;
+    if (widget.isLive ||
+        _opening ||
+        native is! NativePlayer ||
+        player.state.duration <= Duration.zero ||
+        _readingChapters ||
+        _nativeChapters.isNotEmpty ||
+        _chapterProbeSecond == position.inSeconds ||
+        (_chapterProbeSecond >= 0 && position > const Duration(seconds: 5))) {
+      return;
+    }
+    _chapterProbeSecond = position.inSeconds;
+    _readingChapters = true;
+    final generation = _generation;
+    unawaited(() async {
+      try {
+        final count =
+            int.tryParse(await native.getProperty('chapter-list/count')) ?? 0;
+        final chapters = <PlaybackChapter>[];
+        for (var i = 0; i < count && i < 40 && generation == _generation; i++) {
+          final path = 'chapter-list/$i';
+          final time = double.tryParse(await native.getProperty('$path/time'));
+          if (time == null || !time.isFinite || time < 0) continue;
+          final start = Duration(milliseconds: (time * 1000).round());
+          chapters.add(
+            PlaybackChapter(await native.getProperty('$path/title'), start),
+          );
+          if (start > const Duration(minutes: 5)) break;
+        }
+        if (!_disposed && generation == _generation) {
+          _nativeChapters = chapters;
+          _refresh();
+        }
+      } catch (_) {
+        // A stream without chapter metadata remains playable.
+      } finally {
+        if (generation == _generation) _readingChapters = false;
+      }
+    }());
+  }
+
+  Duration? _introEnd(PlayerState? state) {
+    if (state == null ||
+        widget.isLive ||
+        _opening ||
+        _inPip ||
+        _touchLocked ||
+        _error != null) {
+      return null;
+    }
+    final intro = findIntroChapter(
+      _tvMedia3?.chapters ?? _nativeChapters,
+      state.duration,
+    );
+    final position = _seeking.target ?? state.position;
+    if (intro != null && position >= intro.start && position < intro.end!) {
+      return intro.end;
+    }
+    return null;
+  }
+
+  Widget _introButton(Duration end) => FilledButton.icon(
+    key: const ValueKey('player-skip-intro'),
+    focusNode: widget.television ? _tvIntroFocus : null,
+    onPressed: () {
+      _chrome.activity();
+      _seeking.request(end);
+      unawaited(_seeking.flush());
+      _refresh();
+    },
+    icon: const Icon(Icons.skip_next_rounded),
+    label: const Text('Ignorer l’introduction'),
+  );
 
   Future<void> _initializeAndroid() async {
     try {
@@ -649,6 +731,9 @@ class _NovaPlayerState extends State<NovaPlayer>
     final player = _player;
     if (player == null || _disposed) return;
     final generation = ++_generation;
+    _nativeChapters = const [];
+    _readingChapters = false;
+    _chapterProbeSecond = -1;
     final uri = widget.uri;
     final live = widget.isLive;
     final requestedStart = recovery?.position ?? widget.start;
@@ -1064,9 +1149,11 @@ class _NovaPlayerState extends State<NovaPlayer>
 
   void _showTvControls() {
     _chrome.activity();
-    _tvPauseFocus.requestFocus();
+    final intro = _introEnd(_player?.state);
+    final target = intro == null ? _tvPauseFocus : _tvIntroFocus;
+    target.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_disposed && !_tvChannelsOpen) _tvPauseFocus.requestFocus();
+      if (!_disposed && !_tvChannelsOpen) target.requestFocus();
     });
     WidgetsBinding.instance.scheduleFrame();
   }
@@ -1236,6 +1323,7 @@ class _NovaPlayerState extends State<NovaPlayer>
     _seeking.dispose();
     _chrome.dispose();
     _tvPauseFocus.dispose();
+    _tvIntroFocus.dispose();
     _hudTimer?.cancel();
     _reconnectTimer?.cancel();
     _backgroundTimer?.cancel();
@@ -1327,6 +1415,7 @@ class _NovaPlayerState extends State<NovaPlayer>
     final player = _player;
     final controller = _controller;
     final state = player?.state;
+    final introEnd = _introEnd(state);
     final focus = _fullscreen ? _fullscreenFocus : _focus;
     return Focus(
       focusNode: focus,
@@ -1563,6 +1652,14 @@ class _NovaPlayerState extends State<NovaPlayer>
                       builder: (context, bounds) => Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (_chrome.visible && introEnd != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 0, 12, 6),
+                                child: _introButton(introEnd),
+                              ),
+                            ),
                           if (widget.isLive &&
                               widget.liveGuideBuilder != null &&
                               surfaceBounds.maxHeight >= 140)
@@ -1581,6 +1678,12 @@ class _NovaPlayerState extends State<NovaPlayer>
                     ),
                   ),
                 ),
+                if (!_chrome.visible && introEnd != null)
+                  Positioned(
+                    right: 12,
+                    bottom: 12,
+                    child: _introButton(introEnd),
+                  ),
                 if (_tvChannelsOpen)
                   Positioned.fill(
                     child: Stack(

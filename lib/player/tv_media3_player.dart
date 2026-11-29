@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'intro_skip.dart';
+
 /// Only decoder identifiers are accepted here, never native error messages or
 /// media locations. These fields are shown on request in stream information.
 @immutable
@@ -100,6 +102,8 @@ class TvMedia3Player extends PlatformPlayer {
   int _generation = 0;
   SubtitleTrack? _externalSubtitle;
   final diagnostics = ValueNotifier(const TvPlaybackDiagnostics());
+  final chapterList = ValueNotifier<List<PlaybackChapter>>(const []);
+  List<PlaybackChapter> get chapters => chapterList.value;
 
   Future<void> get ready => _ready;
 
@@ -127,6 +131,18 @@ class TvMedia3Player extends PlatformPlayer {
 
   void _event(Map<Object?, Object?> event) {
     switch (event['type']) {
+      case 'chapters':
+        chapterList.value = [
+          for (final entry in event['chapters'] as List? ?? const [])
+            if (entry is Map &&
+                entry['title'] is String &&
+                entry['startMs'] is int)
+              PlaybackChapter(
+                entry['title'] as String,
+                Duration(milliseconds: entry['startMs'] as int),
+                _duration(entry['endMs']),
+              ),
+        ];
       case 'state':
         final old = state;
         final width = (event['width'] as num?)?.toInt() ?? old.width;
@@ -240,6 +256,7 @@ class TvMedia3Player extends PlatformPlayer {
     }
     _generation++;
     _externalSubtitle = null;
+    chapterList.value = const [];
     diagnostics.value = const TvPlaybackDiagnostics();
     state = PlayerState(
       playlist: Playlist([playable]),
@@ -346,6 +363,7 @@ class TvMedia3Player extends PlatformPlayer {
       // The activity may already be gone. Local streams still need releasing.
     } finally {
       diagnostics.dispose();
+      chapterList.dispose();
       await super.dispose();
     }
   }

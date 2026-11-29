@@ -13,6 +13,8 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaLibraryInfo
+import androidx.media3.common.Metadata
+import androidx.media3.common.Timeline
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -30,6 +32,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.metadata.Chapter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.flutter.embedding.engine.FlutterEngine
@@ -176,6 +179,7 @@ class TvMediaPlayer(
         private var lastDiagnostics: Map<String, Any?>? = null
         private var tracksReady = false
         private var applyingSelections = false
+        private val chapters = mutableMapOf<Long, Map<String, Any?>>()
         private val pendingSelections = mutableMapOf<Int, String>()
         private var view: PlayerView? = null
         private var fit = "contain"
@@ -208,6 +212,7 @@ class TvMediaPlayer(
                 lastDiagnostics = null
                 pendingSelections.clear()
                 tracksReady = false
+                chapters.clear()
                 player.stop()
                 clearSubtitleFiles()
                 http.setDefaultRequestProperties(headers)
@@ -280,7 +285,32 @@ class TvMediaPlayer(
             if (!changing) {
                 applyPendingSelections()
                 sendTracks()
+                for (group in tracks.groups) {
+                    for (index in 0 until group.length) {
+                        group.getTrackFormat(index).metadata?.let(::onMetadata)
+                    }
+                }
             }
+        }
+
+        override fun onMetadata(metadata: Metadata) {
+            if (changing || live || player.currentTimeline.isEmpty) return
+            val window = player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
+            val offset = window.positionInFirstPeriodUs / 1000
+            var changed = false
+            for (index in 0 until metadata.length()) {
+                val chapter = metadata[index] as? Chapter ?: continue
+                if (chapter.isHidden || chapter.startTimeMs == C.TIME_UNSET) continue
+                val start = chapter.startTimeMs - offset
+                if (start !in 0L..600_000L) continue
+                val entry = mapOf(
+                    "title" to (chapter.title?.value ?: ""),
+                    "startMs" to start,
+                    "endMs" to chapter.endTimeMs.takeIf { it != C.TIME_UNSET }?.minus(offset),
+                )
+                if (chapters.put(start, entry) != entry) changed = true
+            }
+            if (changed) send("chapters", mapOf("chapters" to chapters.values.toList()))
         }
 
         override fun onPlayerError(error: PlaybackException) {
