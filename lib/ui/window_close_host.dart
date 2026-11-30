@@ -69,18 +69,19 @@ class _WindowCloseHostState extends State<WindowCloseHost>
       service.close();
     }
     final dialogContext = _navigatorKey.currentState?.overlay?.context;
+    final available = release;
     if (!mounted ||
         _closing ||
         dialogContext == null ||
-        release == null ||
-        compareAppVersions(release.version, app.version) <= 0) {
+        available == null ||
+        compareAppVersions(available.version, app.version) <= 0) {
       return;
     }
     final update = await showDialog<bool>(
       context: dialogContext,
       builder: (context) => AlertDialog(
         title: const Text('Mise à jour disponible'),
-        content: Text('NOVA IPTV ${release.version} est disponible.'),
+        content: Text('NOVA IPTV ${available.version} est disponible.'),
         actions: [
           TextButton(
             autofocus: true,
@@ -105,7 +106,7 @@ class _WindowCloseHostState extends State<WindowCloseHost>
           child: AppUpdatesPanel(
             television: widget.television,
             installedApp: app,
-            availableRelease: release,
+            availableRelease: available,
           ),
         ),
         actions: [
