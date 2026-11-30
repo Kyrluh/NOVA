@@ -213,6 +213,20 @@ La rangée **Reprendre** apparaît sur l'accueil avant **À l'affiche**. L'ongle
 
 Le clic droit ou le menu à trois points d'une affiche permet de choisir **Supprimer de Continuer à regarder**. Cela retire la fiche des deux vues sans effacer ses favoris ni sa progression ; une nouvelle lecture la réaffiche.
 
+### Synchroniser un profil entre appareils
+
+Sur Windows, Android et TV, ouvrez les paramètres puis **Synchronisation NOVA**.
+Sur le premier appareil, choisissez **Créer un compte**. Sur les autres,
+sélectionnez le profil local à rattacher et choisissez **Se connecter et
+fusionner** avec le même identifiant et le même mot de passe.
+
+La première liaison réunit les favoris et **Ma liste**, et conserve la
+reprise ou la suppression la plus récente. Le nom, l’avatar et les
+préférences du profil distant sont récupérés. Chaque appareil conserve ses
+sources IPTV et retrouve les contenus que son catalogue permet d’identifier.
+Les profils déjà présents dans NOVA servent de point de départ après la
+migration depuis Google Drive.
+
 ### Tri et langues
 
 Dans **Tri et affichage**, les règles sont indépendantes pour la TV, les films et les séries. On peut masquer des langues ou catégories, corriger la langue d'un groupe et choisir un ordre personnalisé. La langue est déduite des noms fournis par la source, pas d'une analyse des pistes de chaque vidéo. **Non renseignée** désigne une langue non identifiée.

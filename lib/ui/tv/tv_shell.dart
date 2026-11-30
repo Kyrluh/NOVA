@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/drive_resume_panel.dart';
+import '../widgets/vps_resume_panel.dart';
 
 import 'package:flutter/services.dart';
 
@@ -733,7 +733,7 @@ class _NovaTvShellState extends State<NovaTvShell> {
                 ProfileSettingsTile(controller: app),
                 if (app.driveResume != null) ...[
                   const SizedBox(height: 20),
-                  DriveResumePanel(controller: app),
+                  VpsResumePanel(controller: app, television: true),
                 ],
               ],
             ),

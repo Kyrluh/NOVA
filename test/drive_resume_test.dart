@@ -21,6 +21,75 @@ const _clientId = 'fixture-client.apps.googleusercontent.com';
 const _secret = 'fixture-secret';
 
 void main() {
+  test(
+    'VPS sync restores the bearer session and applies an incoming reset',
+    () async {
+      final code = 'c' * 32;
+      final token = 'a' * 64;
+      final media = 'b' * 64;
+      final reset = DriveResumeEntry.reset(DateTime.now());
+      final store = MemoryLocalStore();
+      final calls = <String>[];
+      final client = MockClient((request) async {
+        expect(request.url.scheme, 'https');
+        final route = request.url.pathSegments.last;
+        calls.add(route);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (route == 'login') {
+          expect(body, {'username': 'NOVA-Test', 'password': 'test password'});
+          return http.Response(jsonEncode({'code': code, 'token': token}), 200);
+        }
+        expect(request.headers['Authorization'], 'Bearer $token');
+        if (route == 'read') {
+          return http.Response(
+            jsonEncode({
+              'snapshots': [
+                {
+                  'entries': {media: reset.toJson()},
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (route == 'write') {
+          expect(body['snapshot']['entries'][media]['reset'], true);
+        }
+        return http.Response('{}', 200);
+      });
+      final first = VpsResumeSync(
+        store: store,
+        secrets: _TestSecretStore(),
+        client: client,
+      );
+      await first.init();
+      expect(
+        await first.authenticate('NOVA-Test', 'test password', create: false),
+        code,
+      );
+      await first.bind('main', code);
+      expect(jsonEncode(await store.load()), isNot(contains('test password')));
+      final restored = VpsResumeSync(
+        store: store,
+        secrets: _TestSecretStore(),
+        client: client,
+      );
+      await restored.init();
+      expect(restored.codeFor('main'), code);
+      await restored.sync('main', (account, entries) async {
+        expect(account, code);
+        expect(entries[media]?.reset, true);
+        return entries;
+      });
+      expect(restored.lastSync, isNotNull);
+      await restored.disconnectProfile('main');
+      expect(restored.connected, false);
+      expect(calls, ['login', 'read', 'write', 'logout']);
+      first.dispose();
+      restored.dispose();
+    },
+  );
+
   test('A synced series reset erases older episode progress but allows a new viewing', () async {
     final resetAt = DateTime.now().subtract(const Duration(minutes: 1));
     final drive = _FixtureDrive();

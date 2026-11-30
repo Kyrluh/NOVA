@@ -78,20 +78,11 @@ Future<void> main() async {
         ? const AndroidKeystoreSecretStore()
         : const DpapiSecretStore();
     if (Platform.isWindows || Platform.isAndroid) {
-      driveResume = DriveResumeSync(
+      driveResume = VpsResumeSync(
         store: FileLocalStore(
-          '${folder.path}${Platform.pathSeparator}drive-resume.json',
+          '${folder.path}${Platform.pathSeparator}vps-resume.json',
         ),
         secrets: secrets,
-        television: Platform.isAndroid && television,
-        androidAuthorize: Platform.isAndroid && !television
-            ? (interactive) =>
-                  const MethodChannel('nova/android')
-                      .invokeMethod<String>('authorizeDrive', interactive)
-            : null,
-        openBrowser: (uri) =>
-            const MethodChannel('nova/window')
-                .invokeMethod<void>('openDriveConsent', uri.toString()),
       );
     }
     repository = SQLiteSourceRepository(

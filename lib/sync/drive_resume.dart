@@ -12,6 +12,8 @@ import '../data/local_store.dart';
 import '../data/secret_store.dart';
 import '../domain/models.dart';
 
+part 'vps_resume.dart';
+
 const _scope = 'https://www.googleapis.com/auth/drive.appdata';
 const _limit = 512 * 1024;
 final _hex = RegExp(r'^[a-f0-9]{32}$');

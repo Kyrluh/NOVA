@@ -102,7 +102,8 @@ class AppController extends ChangeNotifier {
       ..remove('driveProfile')
       ..remove('driveProfileBaseline')
       ..['driveProfileEnabled'] = true
-      ..['driveJoinPending'] = importExisting;
+      ..['driveJoinPending'] = importExisting && drive is! VpsResumeSync
+      ..['vpsMergePending'] = importExisting && drive is VpsResumeSync;
     if (createLocal) {
       // Association downloads the real name and preferences before the user
       // sees the ordinary profile onboarding.
@@ -1096,12 +1097,22 @@ class AppController extends ChangeNotifier {
   ) {
     final profile = _profiles[_activeProfileId]!;
     final joining = profile['driveJoinPending'] == true;
+    final merging = profile['vpsMergePending'] == true;
     List<String> strings(Object? value) =>
         value is List ? value.whereType<String>().take(3000).toList() : [];
     final previous = profile['driveProfile'] as Map?;
     final ids = <String, String>{};
     for (final item in allItems) {
-      final parts = _portableIdentity(item);
+      final parts =
+          driveResume is VpsResumeSync &&
+              item.kind == MediaKind.live &&
+              !item.isDemo
+          ? [
+              'channel',
+              item.tvgId?.trim().toLowerCase() ?? '',
+              internetTitleKey(item.title),
+            ]
+          : _portableIdentity(item);
       if (parts != null) ids[item.id] = driveMediaKey(code, parts);
     }
     final known = ids.values.toSet();
@@ -1170,21 +1181,37 @@ class AppController extends ChangeNotifier {
           (_favorites, 'favorites'),
           (_watchlist, 'watchlist'),
         ]) {
-          final keys = strings(data[field]).toSet();
-          // Keep TV favorites local to their source.
-          target.removeWhere(ids.containsKey);
+          final keys = {
+            ...strings(data[field]),
+            if (merging) ...strings(local[field]),
+          };
+          if (!merging) target.removeWhere(ids.containsKey);
           target.addAll(
             ids.entries
                 .where((entry) => keys.contains(entry.value))
                 .map((entry) => entry.key),
           );
         }
-        profile['driveProfile'] = remote;
+        final merged = merging
+            ? {
+                'updatedAt': DateTime.now().toUtc().toIso8601String(),
+                'data': {
+                  ...data,
+                  for (final field in ['favorites', 'watchlist'])
+                    field: {
+                      ...strings(data[field]),
+                      ...strings(local[field]),
+                    }.toList()..sort(),
+                },
+              }
+            : remote;
+        profile.remove('vpsMergePending');
+        profile['driveProfile'] = merged;
         profile['driveProfileBaseline'] = current();
         _preferencesRevision++;
         _recommendationInput = null;
         _changed();
-        return remote;
+        return merged;
       }
     }
     if (previous != null && !localChanged) {
@@ -1194,6 +1221,7 @@ class AppController extends ChangeNotifier {
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
       'data': local,
     };
+    profile.remove('vpsMergePending');
     profile['driveProfile'] = next;
     profile['driveProfileBaseline'] = local;
     _changed();
@@ -1210,6 +1238,7 @@ class AppController extends ChangeNotifier {
         !_profileChosen ||
         drive == null ||
         manager == null ||
+        (drive is VpsResumeSync && manager.catalogLoading) ||
         !drive.connected ||
         drive.codeFor(profile) == null ||
         drive.busy) {
