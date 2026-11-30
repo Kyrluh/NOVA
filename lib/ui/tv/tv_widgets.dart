@@ -106,8 +106,9 @@ class _TvTileState extends State<TvTile> {
           focusNode: widget.focusNode,
           autofocus: widget.autofocus,
           onFocusChange: (value) {
-            setState(() => _focused = value);
-            if (value) {
+            final focused = widget.focusNode?.hasPrimaryFocus ?? value;
+            setState(() => _focused = focused);
+            if (focused) {
               widget.onFocused?.call();
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) {

@@ -513,7 +513,12 @@ class AppController extends ChangeNotifier {
   DateTime? _resetFor(String id) {
     var reset = _resumeResetAt[id];
     final parents = _sharedEpisodeParents[id];
-    if (parents == null) return reset ?? _resumeResetAt[_episodeParents[id]];
+    if (parents == null) {
+      final parent = _resumeResetAt[_episodeParents[id]];
+      return parent != null && (reset == null || parent.isAfter(reset))
+          ? parent
+          : reset;
+    }
     for (final parent in parents) {
       final candidate = _resumeResetAt[parent];
       if (candidate != null && (reset == null || candidate.isAfter(reset))) {
@@ -1432,6 +1437,22 @@ class AppController extends ChangeNotifier {
         }) {
           final incoming = latest(key, legacyKey, false)?.progress;
           final current = _progress[id];
+          if (seriesKey != null) {
+            final marker = latest(key, legacyKey, true)?.progress.lastWatched;
+            final localReset = _resumeResetAt[id];
+            if (marker != null &&
+                (localReset == null || marker.isAfter(localReset))) {
+              _resumeResetAt[id] = marker;
+              changed = true;
+            }
+            if (_resumeResetAt[id] case final reset?) {
+              snapshot[key] = DriveResumeEntry.reset(reset);
+              if (current != null && !current.lastWatched.isAfter(reset)) {
+                _progress.remove(id);
+                changed = true;
+              }
+            }
+          }
           final cutoff = _resetFor(id);
           if (legacyKey != null && legacyKey != key) snapshot.remove(legacyKey);
           if (cutoff != null &&
@@ -1534,6 +1555,23 @@ class AppController extends ChangeNotifier {
         completed: true,
       ),
     );
+  }
+
+  void toggleEpisodeWatched(String id) {
+    final previous = _progress[id];
+    if (previous?.completed != true) {
+      markWatched(id);
+      return;
+    }
+    final now = DateTime.now();
+    final watchedAt = previous!.lastWatched;
+    _resumeResetAt[id] = now.isAfter(watchedAt)
+        ? now
+        : watchedAt.add(const Duration(microseconds: 1));
+    _progress.remove(id);
+    _recentIds.remove(id);
+    _changed(invalidateFavorites: false);
+    _scheduleListSync();
   }
 
   void resetData() {

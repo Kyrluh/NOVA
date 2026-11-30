@@ -60,16 +60,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.favorites, contains(app.items.first.id));
     expect(find.text('Dans mes favoris'), findsOneWidget);
-    await tester.tap(find.text('Lire la suite'));
-    await tester.pumpAndSettle();
-    expect(find.text('Voir moins'), findsOneWidget);
+    expect(find.text('Lire la suite'), findsNothing);
     expect(
       tester.widget<Text>(find.text(_movie().description)).maxLines,
       isNull,
     );
-    await tester.ensureVisible(find.text('Voir moins'));
-    await tester.tap(find.text('Voir moins'));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(primary);
     await tester.tap(primary);
     await tester.pumpAndSettle();

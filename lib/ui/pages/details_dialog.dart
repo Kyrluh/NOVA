@@ -502,6 +502,13 @@ class _DetailsDialogState extends State<_DetailsDialog> {
         fontSize: tablet ? 13 : 15,
         height: tablet ? 1.45 : 1.7,
       );
+      if (_item.kind == MediaKind.movie) {
+        return Text(
+          description,
+          key: const ValueKey('details-synopsis'),
+          style: style,
+        );
+      }
       final previewLines = MediaQuery.sizeOf(context).height >= 600 ? 8 : 5;
       final painter = TextPainter(
         text: TextSpan(text: description, style: style),
@@ -630,10 +637,13 @@ class _DetailsDialogState extends State<_DetailsDialog> {
                   ],
                 ),
                 trailing: IconButton(
-                  tooltip: watched ? 'Épisode vu' : 'Marquer comme vu',
-                  onPressed: watched ? null : () => app.markWatched(episode.id),
+                  tooltip: watched
+                      ? 'Marquer comme non vu'
+                      : 'Marquer comme vu',
+                  onPressed: () => app.toggleEpisodeWatched(episode.id),
+                  color: novaHighlight,
                   icon: Icon(
-                    watched ? Icons.check_circle : Icons.check_circle_outline,
+                    watched ? Icons.check_circle : Icons.radio_button_unchecked,
                   ),
                 ),
               ),

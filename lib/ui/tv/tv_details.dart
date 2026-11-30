@@ -327,7 +327,10 @@ class _TvDetailsState extends State<TvDetails> {
                     if (_item.kind != MediaKind.series ||
                         _item.seasons.isEmpty) ...[
                       const SizedBox(height: 8),
-                      _synopsis(bounds.maxHeight),
+                      if (_item.kind == MediaKind.movie)
+                        Expanded(child: _synopsis(bounds.maxHeight))
+                      else
+                        _synopsis(bounds.maxHeight),
                     ],
                     if (_item.kind == MediaKind.series &&
                         _item.seasons.isNotEmpty) ...[
@@ -418,108 +421,97 @@ class _TvDetailsState extends State<TvDetails> {
                                 resume?.episodeIndex == index;
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: TvTile(
-                                key: ValueKey('tv-episode-${episode.id}'),
-                                selected: highlighted,
-                                highlightSelection: false,
-                                focusNode: highlighted ? _resumeFocus : null,
-                                label:
-                                    'Épisode ${episode.number} : ${episode.title}',
-                                onPressed: () {
-                                  if (episode.mediaUrl?.isNotEmpty == true) {
-                                    _play(
-                                      episode.mediaUrl!,
-                                      episode.title,
-                                      episode.id,
-                                    );
-                                  }
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Text(
-                                            '${episode.number}'.padLeft(2, '0'),
-                                            style: const TextStyle(
-                                              fontSize: 20,
+                              child: _TvEpisodeFocus(
+                                key: ValueKey(episode.id),
+                                resumeFocus: highlighted ? _resumeFocus : null,
+                                watched: progress?.completed == true,
+                                onToggle: () =>
+                                    app.toggleEpisodeWatched(episode.id),
+                                builder: (context, rowFocus, watchButton) => TvTile(
+                                  key: ValueKey('tv-episode-${episode.id}'),
+                                  selected: highlighted,
+                                  highlightSelection: false,
+                                  focusNode: rowFocus,
+                                  label:
+                                      'Épisode ${episode.number} : ${episode.title}',
+                                  onPressed: () {
+                                    if (episode.mediaUrl?.isNotEmpty == true) {
+                                      _play(
+                                        episode.mediaUrl!,
+                                        episode.title,
+                                        episode.id,
+                                      );
+                                    }
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              '${episode.number}'.padLeft(
+                                                2,
+                                                '0',
+                                              ),
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 16),
+                                            Expanded(
+                                              child: Text(
+                                                episode.title,
+                                                maxLines: highlighted ? 1 : 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            watchButton,
+                                          ],
+                                        ),
+                                        if (highlighted)
+                                          const Text(
+                                            'À reprendre',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                          const SizedBox(width: 16),
-                                          Expanded(
+                                        if (episode.description
+                                            .trim()
+                                            .isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
                                             child: Text(
-                                              episode.title,
-                                              maxLines: highlighted ? 1 : 2,
+                                              episode.description.trim(),
+                                              style: const TextStyle(
+                                                color: novaMuted,
+                                                fontSize: 13,
+                                              ),
+                                              maxLines: 3,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
-                                          IconButton(
-                                            tooltip: progress?.completed == true
-                                                ? 'Épisode vu'
-                                                : 'Marquer comme vu',
-                                            constraints:
-                                                const BoxConstraints.tightFor(
-                                                  width: 40,
-                                                  height: 36,
-                                                ),
-                                            padding: EdgeInsets.zero,
-                                            focusColor: novaHighlight
-                                                .withValues(alpha: .45),
-                                            onPressed:
-                                                progress?.completed == true
-                                                ? null
-                                                : () => app.markWatched(
-                                                    episode.id,
-                                                  ),
-                                            icon: Icon(
-                                              progress?.completed == true
-                                                  ? Icons.check_circle
-                                                  : Icons.check_circle_outline,
+                                        if (progress != null &&
+                                            progress.fraction > 0)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 8,
+                                            ),
+                                            child: LinearProgressIndicator(
+                                              value: progress.fraction,
+                                              minHeight: 3,
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                      if (highlighted)
-                                        const Text(
-                                          'À reprendre',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      if (episode.description.trim().isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 4,
-                                          ),
-                                          child: Text(
-                                            episode.description.trim(),
-                                            style: const TextStyle(
-                                              color: novaMuted,
-                                              fontSize: 13,
-                                            ),
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      if (progress != null &&
-                                          progress.fraction > 0)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 8,
-                                          ),
-                                          child: LinearProgressIndicator(
-                                            value: progress.fraction,
-                                            minHeight: 3,
-                                          ),
-                                        ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -549,7 +541,91 @@ class _TvDetailsState extends State<TvDetails> {
         ? _movieSynopsis
         : widget.controller.descriptionFor(_item),
     expandedHeight: (availableHeight * .24).clamp(72.0, 180.0).toDouble(),
+    full: _item.kind == MediaKind.movie,
   );
+}
+
+class _TvEpisodeFocus extends StatefulWidget {
+  const _TvEpisodeFocus({
+    super.key,
+    required this.resumeFocus,
+    required this.watched,
+    required this.onToggle,
+    required this.builder,
+  });
+
+  final FocusNode? resumeFocus;
+  final bool watched;
+  final VoidCallback onToggle;
+  final Widget Function(BuildContext, FocusNode, Widget) builder;
+
+  @override
+  State<_TvEpisodeFocus> createState() => _TvEpisodeFocusState();
+}
+
+class _TvEpisodeFocusState extends State<_TvEpisodeFocus> {
+  final _row = FocusNode();
+  final _watch = FocusNode(skipTraversal: true);
+
+  @override
+  void dispose() {
+    _row.dispose();
+    _watch.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.resumeFocus ?? _row;
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+          return KeyEventResult.ignored;
+        }
+        final key = event.logicalKey;
+        if (row.hasPrimaryFocus && key == LogicalKeyboardKey.arrowRight) {
+          _watch.requestFocus();
+          return KeyEventResult.handled;
+        }
+        if (_watch.hasPrimaryFocus) {
+          if (key == LogicalKeyboardKey.arrowLeft) {
+            row.requestFocus();
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowDown ||
+              key == LogicalKeyboardKey.arrowUp) {
+            final direction = key == LogicalKeyboardKey.arrowDown
+                ? TraversalDirection.down
+                : TraversalDirection.up;
+            if (!row.focusInDirection(direction)) row.requestFocus();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: widget.builder(
+        context,
+        row,
+        IconButton(
+          focusNode: _watch,
+          tooltip: widget.watched ? 'Marquer comme non vu' : 'Marquer comme vu',
+          onPressed: widget.onToggle,
+          style: ButtonStyle(
+            foregroundColor: const WidgetStatePropertyAll(novaHighlight),
+            side: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.focused)
+                  ? const BorderSide(color: novaHighlight, width: 2)
+                  : BorderSide.none,
+            ),
+          ),
+          icon: Icon(
+            widget.watched ? Icons.check_circle : Icons.radio_button_unchecked,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TvSynopsis extends StatefulWidget {
@@ -557,9 +633,11 @@ class _TvSynopsis extends StatefulWidget {
     super.key,
     required this.description,
     required this.expandedHeight,
+    required this.full,
   });
   final String description;
   final double expandedHeight;
+  final bool full;
   @override
   State<_TvSynopsis> createState() => _TvSynopsisState();
 }
@@ -575,7 +653,7 @@ class _TvSynopsisState extends State<_TvSynopsis> {
   }
 
   KeyEventResult _scrollWithRemote(FocusNode _, KeyEvent event) {
-    if (!_expanded ||
+    if ((!_expanded && !widget.full) ||
         !_scroll.hasClients ||
         (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
       return KeyEventResult.ignored;
@@ -599,6 +677,30 @@ class _TvSynopsisState extends State<_TvSynopsis> {
       final text = widget.description.isEmpty
           ? 'Aucun synopsis fourni par cette source.'
           : widget.description;
+      if (widget.full) {
+        return Focus(
+          onKeyEvent: _scrollWithRemote,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _focused ? novaHighlight : Colors.white12,
+              ),
+            ),
+            child: Scrollbar(
+              controller: _scroll,
+              child: SingleChildScrollView(
+                key: const ValueKey('tv-movie-synopsis'),
+                controller: _scroll,
+                child: Text(text),
+              ),
+            ),
+          ),
+        );
+      }
       final previewLines = widget.expandedHeight >= 120 ? 4 : 3;
       final painter = TextPainter(
         text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),

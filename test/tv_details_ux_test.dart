@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nova_iptv/data/demo_catalog.dart';
 import 'package:nova_iptv/data/local_store.dart';
@@ -12,7 +13,7 @@ import 'package:nova_iptv/ui/tv/tv_details.dart';
 import 'package:nova_iptv/ui/tv/tv_widgets.dart';
 
 void main() {
-  testWidgets('TV movie actions stay above an expandable long synopsis', (
+  testWidgets('TV movie actions stay above the full scrollable synopsis', (
     tester,
   ) async {
     final movie = demoCatalog
@@ -32,16 +33,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.favorites, contains(movie.id));
     expect(find.text('Dans les favoris'), findsOneWidget);
-    await tester.tap(find.text('Lire la suite'));
+    final synopsis = find.byKey(const ValueKey('tv-movie-synopsis'));
+    expect(synopsis, findsOneWidget);
+    expect(find.text('Lire la suite'), findsNothing);
+    expect(tester.widget<Text>(find.text(movie.description)).maxLines, isNull);
+    await tester.drag(synopsis, const Offset(0, -180));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('tv-synopsis-expanded')), findsOneWidget);
-    expect(find.text('Voir moins'), findsOneWidget);
+    expect(
+      tester.widget<SingleChildScrollView>(synopsis).controller!.offset,
+      greaterThan(0),
+    );
     expect(tester.getTopLeft(primary).dy, initialTop);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Voir moins'));
+  });
+
+  testWidgets('TV watched control is reached with right and can be unchecked', (
+    tester,
+  ) async {
+    final series = demoCatalog
+        .firstWhere((item) => item.kind == MediaKind.series)
+        .copyWith(
+          description: 'Synopsis.',
+          seasons: [
+            DemoSeason(
+              number: 1,
+              episodes: [
+                for (var index = 1; index <= 2; index++)
+                  DemoEpisode(
+                    id: 'focus-$index',
+                    title: 'Focus $index',
+                    number: index,
+                    durationMinutes: 24,
+                  ),
+              ],
+            ),
+          ],
+        );
+    final app = await _mount(tester, series);
+    final first = find.byKey(const ValueKey('tv-episode-focus-1'));
+    final second = find.byKey(const ValueKey('tv-episode-focus-2'));
+    final firstRow = tester.widget<TvTile>(first).focusNode!;
+    final secondRow = tester.widget<TvTile>(second).focusNode!;
+    final watch = find.descendant(
+      of: first,
+      matching: find.byType(IconButton),
+    );
+    final watchFocus = tester.widget<IconButton>(watch).focusNode!;
+    firstRow.requestFocus();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('tv-synopsis-expanded')), findsNothing);
-    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(secondRow.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(watchFocus.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(app.progress['focus-1']?.completed, isTrue);
+    expect(watchFocus.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(app.progress['focus-1'], isNull);
   });
 
   testWidgets(
