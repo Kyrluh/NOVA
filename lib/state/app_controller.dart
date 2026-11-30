@@ -47,6 +47,10 @@ class AppController extends ChangeNotifier {
   Timer? _driveTimer;
   Timer? _listSyncTimer;
   Future<void>? _activeSync;
+  String? _syncMediaCode;
+  List<MediaItem>? _syncMediaCatalog;
+  final _syncMediaKeys = <String, String>{};
+  final _syncKnownKeys = <String>{};
   int _driveProfileGeneration = 0;
   Timer? _selectionRefreshTimer;
   final Map<String, Map<String, dynamic>> _profiles = {};
@@ -1099,18 +1103,16 @@ class AppController extends ChangeNotifier {
     return ['title', item.kind.name, title, '${variantYear(item)}'];
   }
 
-  Map<String, dynamic> _exchangeDriveProfile(
-    String code,
-    Map<String, dynamic>? remote,
-  ) {
-    final profile = _profiles[_activeProfileId]!;
-    final joining = profile['driveJoinPending'] == true;
-    final merging = profile['vpsMergePending'] == true;
-    List<String> strings(Object? value) =>
-        value is List ? value.whereType<String>().take(3000).toList() : [];
-    final previous = profile['driveProfile'] as Map?;
-    final ids = <String, String>{};
-    for (final item in allItems) {
+  void _indexSyncMedia(String code) {
+    final catalog = allItems;
+    if (_syncMediaCode == code && identical(_syncMediaCatalog, catalog)) {
+      return;
+    }
+    _syncMediaCode = code;
+    _syncMediaCatalog = catalog;
+    _syncMediaKeys.clear();
+    _syncKnownKeys.clear();
+    for (final item in catalog) {
       final parts =
           driveResume is VpsResumeSync &&
               item.kind == MediaKind.live &&
@@ -1121,16 +1123,33 @@ class AppController extends ChangeNotifier {
               internetTitleKey(item.title),
             ]
           : _portableIdentity(item);
-      if (parts != null) ids[item.id] = driveMediaKey(code, parts);
+      if (parts != null) {
+        final key = driveMediaKey(code, parts);
+        _syncMediaKeys[item.id] = key;
+        _syncKnownKeys.add(key);
+      }
     }
-    final known = ids.values.toSet();
+  }
+
+  Map<String, dynamic> _exchangeDriveProfile(
+    String code,
+    Map<String, dynamic>? remote,
+  ) {
+    final profile = _profiles[_activeProfileId]!;
+    final joining = profile['driveJoinPending'] == true;
+    final merging = profile['vpsMergePending'] == true;
+    List<String> strings(Object? value) =>
+        value is List ? value.whereType<String>().take(3000).toList() : [];
+    final previous = profile['driveProfile'] as Map?;
+    _indexSyncMedia(code);
+    final ids = _syncMediaKeys;
     List<String> portableList(Set<String> local, String field) => {
       for (final id in local)
         if (ids[id] case final key?) key,
       for (final key
           in ((previous?['data'] as Map?)?[field] as List? ?? [])
               .whereType<String>())
-        if (!known.contains(key)) key,
+        if (!_syncKnownKeys.contains(key)) key,
     }.toList()..sort();
 
     Map<String, dynamic> current() => {
@@ -1325,9 +1344,10 @@ class AppController extends ChangeNotifier {
         }
 
         String? itemKey(MediaItem item) {
-          final parts = _portableIdentity(item);
-          return parts == null ? null : driveMediaKey(code, parts);
+          return item.kind == MediaKind.live ? null : _syncMediaKeys[item.id];
         }
+
+        _indexSyncMedia(code);
 
         final unresolved = <String, DateTime>{};
         for (final entry in remote.values) {
@@ -1372,25 +1392,34 @@ class AppController extends ChangeNotifier {
           }
         }
         if (!stillActive()) return null;
+        _indexSyncMedia(code);
         var changed = false;
-        for (final item in allItems) {
-          final key = itemKey(item);
-          final markers =
-              [remote[key], remote[legacyItemKey(item)]]
-                  .whereType<DriveResumeEntry>()
-                  .where((entry) => entry.reset)
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      b.progress.lastWatched.compareTo(a.progress.lastWatched),
-                );
-          final marker = markers.firstOrNull;
-          if (marker?.reset != true) continue;
-          final time = marker!.progress.lastWatched;
-          final current = _resumeResetAt[item.id];
-          if (current == null || time.isAfter(current)) {
-            _resumeResetAt[item.id] = time;
-            changed = true;
+        DriveResumeEntry? latest(String? key, String? legacyKey, bool reset) {
+          final current = remote[key];
+          final legacy = remote[legacyKey];
+          if (legacy == null || legacy.reset != reset) {
+            return current?.reset == reset ? current : null;
+          }
+          if (current == null ||
+              current.reset != reset ||
+              legacy.progress.lastWatched.isAfter(
+                current.progress.lastWatched,
+              )) {
+            return legacy;
+          }
+          return current;
+        }
+
+        if (remote.values.any((entry) => entry.reset)) {
+          for (final item in allItems) {
+            final marker = latest(itemKey(item), legacyItemKey(item), true);
+            if (marker == null) continue;
+            final time = marker.progress.lastWatched;
+            final current = _resumeResetAt[item.id];
+            if (current == null || time.isAfter(current)) {
+              _resumeResetAt[item.id] = time;
+              changed = true;
+            }
           }
         }
         changed = _forgetResetProgress() || changed;
@@ -1401,19 +1430,7 @@ class AppController extends ChangeNotifier {
           String? seriesKey,
           String? legacyKey,
         }) {
-          final candidates =
-              [remote[key], remote[legacyKey]]
-                  .whereType<DriveResumeEntry>()
-                  .where((entry) => !entry.reset)
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      b.progress.lastWatched.compareTo(a.progress.lastWatched),
-                );
-          final remoteEntry = candidates.firstOrNull;
-          final incoming = remoteEntry?.reset == false
-              ? remoteEntry!.progress
-              : null;
+          final incoming = latest(key, legacyKey, false)?.progress;
           final current = _progress[id];
           final cutoff = _resetFor(id);
           if (legacyKey != null && legacyKey != key) snapshot.remove(legacyKey);
