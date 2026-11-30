@@ -45,6 +45,7 @@ class AppController extends ChangeNotifier {
   final DriveResumeSync? driveResume;
   DateTime? _driveAttempt;
   Timer? _driveTimer;
+  Timer? _listSyncTimer;
   int _driveProfileGeneration = 0;
   Timer? _selectionRefreshTimer;
   final Map<String, Map<String, dynamic>> _profiles = {};
@@ -473,7 +474,7 @@ class AppController extends ChangeNotifier {
     }
     _forgetResetProgress();
     _changed(invalidateFavorites: false);
-    unawaited(syncDriveResume(force: true));
+    _scheduleListSync();
 
     return () {
       if (_disposed || _activeProfileId != profile) return;
@@ -500,7 +501,7 @@ class AppController extends ChangeNotifier {
       _recentIds.insertAll(0, previousRecent.where(restoredIds.contains));
       if (_recentIds.length > 20) _recentIds.removeRange(20, _recentIds.length);
       _changed(invalidateFavorites: false);
-      unawaited(syncDriveResume(force: true));
+      _scheduleListSync();
     };
   }
 
@@ -912,6 +913,7 @@ class AppController extends ChangeNotifier {
       _watchlist.addAll(group);
     }
     _changed();
+    _scheduleListSync();
   }
 
   void prefetchDetails(
@@ -1002,6 +1004,7 @@ class AppController extends ChangeNotifier {
       _favorites.addAll(group);
     }
     _changed();
+    _scheduleListSync();
   }
 
   void updateSettings(AppSettings settings) {
@@ -1079,6 +1082,10 @@ class AppController extends ChangeNotifier {
         _saveTimer = null;
         unawaited(_enqueueSave());
       });
+    }
+    if ((previous?.completed ?? false) != validated.completed ||
+        (previous != null && _unfinished(previous)) != _unfinished(validated)) {
+      _scheduleListSync();
     }
   }
 
@@ -1226,6 +1233,22 @@ class AppController extends ChangeNotifier {
     profile['driveProfileBaseline'] = local;
     _changed();
     return next;
+  }
+
+  void _scheduleListSync() {
+    final drive = driveResume;
+    final profile = _activeProfileId;
+    if (_disposed || drive == null || drive.codeFor(profile) == null) return;
+    _listSyncTimer?.cancel();
+    _listSyncTimer = Timer(const Duration(seconds: 1), () {
+      _listSyncTimer = null;
+      if (_disposed || profile != _activeProfileId) return;
+      if (drive.busy || sources?.catalogLoading == true) {
+        _scheduleListSync();
+        return;
+      }
+      unawaited(syncDriveResume(force: true));
+    });
   }
 
   Future<void> syncDriveResume({bool force = false}) async {
@@ -1586,6 +1609,7 @@ class AppController extends ChangeNotifier {
   Future<void> shutdown() async {
     _selectionRefreshTimer?.cancel();
     _driveTimer?.cancel();
+    _listSyncTimer?.cancel();
     await internetCatalog?.close();
     await flush();
     await sources?.close();
@@ -1598,6 +1622,7 @@ class AppController extends ChangeNotifier {
     _detailQueue.clear();
     _disposed = true;
     _driveTimer?.cancel();
+    _listSyncTimer?.cancel();
     driveResume?.dispose();
     _progressNotificationTimer?.cancel();
     sources?.removeListener(_sourceChanged);
