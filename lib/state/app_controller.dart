@@ -46,6 +46,7 @@ class AppController extends ChangeNotifier {
   DateTime? _driveAttempt;
   Timer? _driveTimer;
   Timer? _listSyncTimer;
+  Future<void>? _activeSync;
   int _driveProfileGeneration = 0;
   Timer? _selectionRefreshTimer;
   final Map<String, Map<String, dynamic>> _profiles = {};
@@ -162,7 +163,7 @@ class AppController extends ChangeNotifier {
     _preferencesRevision++;
     _recommendationInput = null;
     _changed();
-    if (sync) unawaited(syncDriveResume());
+    if (sync) _scheduleListSync();
   }
 
   void updateProfile(String name, Set<String> genres, {String? avatar}) {
@@ -1251,7 +1252,12 @@ class AppController extends ChangeNotifier {
     });
   }
 
-  Future<void> syncDriveResume({bool force = false}) async {
+  Future<void> syncDriveResume({bool force = false}) =>
+      _activeSync ??= _syncDriveResume(force: force).whenComplete(() {
+        _activeSync = null;
+      });
+
+  Future<void> _syncDriveResume({required bool force}) async {
     final drive = driveResume;
     final manager = sources;
     final profile = _activeProfileId;
@@ -1610,6 +1616,16 @@ class AppController extends ChangeNotifier {
     _selectionRefreshTimer?.cancel();
     _driveTimer?.cancel();
     _listSyncTimer?.cancel();
+    var closing = true;
+    await (() async {
+      await _activeSync;
+      if (closing) await syncDriveResume(force: true);
+    })().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {
+        closing = false;
+      },
+    );
     await internetCatalog?.close();
     await flush();
     await sources?.close();

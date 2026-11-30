@@ -106,6 +106,7 @@ Future<void> main() async {
     NovaApp(
       television: television,
       requireProfiles: true,
+      checkUpdatesOnStartup: Platform.isWindows || Platform.isAndroid,
       controller: controller,
       nativeReady: nativeReady,
       manageWindow: Platform.isWindows,

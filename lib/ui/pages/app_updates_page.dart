@@ -6,9 +6,17 @@ import '../theme.dart';
 import '../tv/tv_widgets.dart';
 
 class AppUpdatesPanel extends StatefulWidget {
-  const AppUpdatesPanel({super.key, this.television = false, this.service});
+  const AppUpdatesPanel({
+    super.key,
+    this.television = false,
+    this.service,
+    this.installedApp,
+    this.availableRelease,
+  });
   final bool television;
   final AppUpdateService? service;
+  final InstalledApp? installedApp;
+  final AppRelease? availableRelease;
   @override
   State<AppUpdatesPanel> createState() => _AppUpdatesPanelState();
 }
@@ -30,7 +38,16 @@ class _AppUpdatesPanelState extends State<AppUpdatesPanel>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadVersion();
+    _installed = widget.installedApp;
+    _release = widget.availableRelease;
+    if (_installed != null && _release != null) {
+      _checked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _update();
+      });
+    } else {
+      _loadVersion();
+    }
   }
 
   Future<void> _loadVersion() async {

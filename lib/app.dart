@@ -21,6 +21,7 @@ class NovaApp extends StatelessWidget {
     this.mobileUI,
     this.television = false,
     this.requireProfiles = false,
+    this.checkUpdatesOnStartup = false,
   });
   final AppController controller;
   final bool nativeReady;
@@ -29,11 +30,14 @@ class NovaApp extends StatelessWidget {
   final bool? mobileUI;
   final bool television;
   final bool requireProfiles;
+  final bool checkUpdatesOnStartup;
 
   @override
   Widget build(BuildContext context) => WindowCloseHost(
     controller: controller,
     enabled: manageWindow,
+    checkUpdates: checkUpdatesOnStartup,
+    television: television,
     builder: (navigatorKey) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) => MaterialApp(
