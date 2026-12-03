@@ -10,6 +10,7 @@ import '../widgets/media_artwork.dart';
 import '../widgets/page_widgets.dart';
 import '../widgets/platform_logo.dart';
 import '../widgets/variant_picker.dart';
+import '../widgets/windows_motion.dart';
 
 void showMediaDetails(
   BuildContext context, {
@@ -19,6 +20,81 @@ void showMediaDetails(
   bool? mobileUI,
 }) {
   final android = mobileUI ?? NovaAdaptiveScope.isAndroid(context);
+  final origin = WindowsPosterOrigin.current;
+  if (!android &&
+      windowsMotionEnabled(context, controller.settings.animations)) {
+    final artwork = GlobalKey();
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black87,
+      transitionDuration: const Duration(milliseconds: 275),
+      pageBuilder: (context, _, _) => NovaAdaptiveScope(
+        android: false,
+        child: _DetailsDialog(
+          controller: controller,
+          item: item,
+          onPlay: onPlay,
+          artworkKey: artwork,
+        ),
+      ),
+      transitionBuilder: (context, animation, _, child) {
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) {
+            final progress = Curves.easeInOutCubic.transform(animation.value);
+            final target = artwork.currentContext?.findRenderObject();
+            final overlay = Overlay.of(context).context.findRenderObject();
+            final flight =
+                origin != null &&
+                progress > 0 &&
+                progress < 1 &&
+                target is RenderBox &&
+                target.attached &&
+                target.hasSize &&
+                overlay is RenderBox;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Opacity(
+                  opacity: progress,
+                  child: Transform.scale(
+                    scale: origin == null ? .97 + progress * .03 : 1,
+                    child: child,
+                  ),
+                ),
+                if (flight)
+                  Positioned.fromRect(
+                    key: const ValueKey('windows-artwork-flight'),
+                    rect: Rect.lerp(
+                      overlay.globalToLocal(origin.topLeft) & origin.size,
+                      target.localToGlobal(Offset.zero, ancestor: overlay) &
+                          target.size,
+                      progress,
+                    )!,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: (1 - progress).clamp(0, .35) / .35,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: MediaArtwork(
+                            item: item,
+                            controller: controller,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    return;
+  }
   showDialog<void>(
     context: context,
     builder: (context) => NovaAdaptiveScope(
@@ -33,10 +109,12 @@ class _DetailsDialog extends StatefulWidget {
     required this.controller,
     required this.item,
     required this.onPlay,
+    this.artworkKey,
   });
   final AppController controller;
   final MediaItem item;
   final void Function(String uri, String title, String id) onPlay;
+  final GlobalKey? artworkKey;
   @override
   State<_DetailsDialog> createState() => _DetailsDialogState();
 }
@@ -210,6 +288,7 @@ class _DetailsDialogState extends State<_DetailsDialog> {
                           )
                         else
                           MediaArtwork(
+                            key: widget.artworkKey,
                             item: item,
                             landscape: true,
                             controller: app,

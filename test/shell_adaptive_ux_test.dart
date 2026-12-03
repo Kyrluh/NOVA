@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,10 +11,107 @@ import 'package:nova_iptv/sources/iptv_client.dart';
 import 'package:nova_iptv/state/app_controller.dart';
 import 'package:nova_iptv/state/source_controller.dart';
 import 'package:nova_iptv/ui/pages/home_hub.dart';
+import 'package:nova_iptv/ui/pages/catalog_page.dart';
+import 'package:nova_iptv/ui/pages/details_dialog.dart';
+import 'package:nova_iptv/ui/widgets/windows_library.dart';
 import 'package:nova_iptv/ui/pages/profiles_page.dart';
 import 'package:nova_iptv/ui/pages/settings_page.dart';
 
 void main() {
+  testWidgets(
+    'Windows preview stays open and the poster flies into the details',
+    (tester) async {
+      final app = await _start(tester, mobile: false);
+      app.updateSettings(app.settings.copyWith(animations: true));
+      var played = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WindowsLibraryActions(
+              play: (_) => played = true,
+              child: Align(
+                alignment: const Alignment(-.7, -.5),
+                child: SizedBox(
+                  width: 180,
+                  height: 300,
+                  child: Builder(
+                    builder: (context) => MediaPoster(
+                      controller: app,
+                      item: _movie,
+                      onTap: () => showMediaDetails(
+                        context,
+                        controller: app,
+                        mobileUI: false,
+                        item: _movie,
+                        onPlay: (_, _, _) {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(
+        location: tester.getCenter(find.byType(MediaPoster)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 510));
+      await tester.pump();
+      final preview = find.byType(WindowsPosterPreview);
+      expect(preview, findsOneWidget);
+      await mouse.moveTo(tester.getCenter(preview));
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(preview, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: preview, matching: find.text('Lire')),
+      );
+      await tester.pump();
+      expect(played, isTrue);
+      expect(preview, findsNothing);
+      await mouse.removePointer();
+      await tester.tap(find.byType(MediaPoster));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final flight = find.byKey(const ValueKey('windows-artwork-flight'));
+      expect(flight, findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(flight, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(flight, findsNothing);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.windows}),
+  );
+  testWidgets(
+    'Windows Ctrl+K opens a result and Escape closes the quick search',
+    (tester) async {
+      final app = await _start(tester, mobile: false);
+      await tester.pumpWidget(_app(app, mobile: false));
+      await tester.pumpAndSettle();
+      await _shortcut(tester, LogicalKeyboardKey.keyK);
+      final search = find.widgetWithText(TextField, 'Recherche rapide');
+      expect(search, findsOneWidget);
+      await tester.enterText(search, 'film local');
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Film local'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Fermer'), findsOneWidget);
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pumpAndSettle();
+      await _shortcut(tester, LogicalKeyboardKey.keyK);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(find.byType(HomeHub), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.windows}),
+  );
   testWidgets(
     'Windows global search shortcuts focus and select the query while profile and settings stay accessible',
     (tester) async {
@@ -29,7 +127,7 @@ void main() {
       await tester.enterText(search, 'Film local');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump();
-      await _shortcut(tester, LogicalKeyboardKey.keyK);
+      await _shortcut(tester, LogicalKeyboardKey.keyF);
       final field = tester.widget<TextField>(search);
       expect(field.focusNode!.hasFocus, isTrue);
       expect(

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../domain/models.dart';
+import '../domain/episode_resume.dart';
 import '../player/desktop_fullscreen.dart';
 import '../state/app_controller.dart';
 import 'pages/catalog_organization_page.dart';
@@ -25,6 +26,8 @@ import 'widgets/source_startup_progress.dart';
 import 'widgets/exit_choice.dart';
 import 'widgets/app_version.dart';
 import 'widgets/profile_avatar.dart';
+import 'widgets/windows_motion.dart';
+import 'widgets/windows_library.dart';
 import 'adaptive.dart';
 import 'pages/playback_page.dart';
 
@@ -108,6 +111,7 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
   PageStorageBucket _pageStorage = PageStorageBucket();
   String _query = '';
   final _search = TextEditingController();
+  bool _quickSearchOpen = false;
   final _searchFocus = FocusNode(debugLabel: 'NOVA global search');
   final _navigationTrail = <({NovaSection section, bool more})>[];
   final _livePageKey = GlobalKey<LivePageState>(
@@ -208,6 +212,17 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
     });
   }
 
+  Future<void> _quickSearch() async {
+    if (_quickSearchOpen) return;
+    _quickSearchOpen = true;
+    try {
+      final item = await showWindowsQuickSearch(context, app);
+      if (mounted && item != null) _details(item);
+    } finally {
+      _quickSearchOpen = false;
+    }
+  }
+
   bool _handleWindowKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (!_android &&
@@ -216,7 +231,11 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
         (event.logicalKey == LogicalKeyboardKey.keyF ||
             event.logicalKey == LogicalKeyboardKey.keyK) &&
         (ModalRoute.of(context)?.isCurrent ?? true)) {
-      _focusGlobalSearch();
+      if (isWindowsDesktop && event.logicalKey == LogicalKeyboardKey.keyK) {
+        unawaited(_quickSearch());
+      } else {
+        _focusGlobalSearch();
+      }
       return true;
     }
     if (!_windowShortcuts) return false;
@@ -451,6 +470,34 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
     if (!live) unawaited(app.syncDriveResume(force: true));
   }
 
+  void _playPreview(MediaItem item) {
+    final current = app.itemById(item.id) ?? item;
+    if (current.kind == MediaKind.series) {
+      final resume = episodeResumeTarget(current, app.progress)?.episode;
+      final episode = resume?.mediaUrl?.isNotEmpty == true
+          ? resume
+          : current.seasons
+                .expand((season) => season.episodes)
+                .where((episode) => episode.mediaUrl?.isNotEmpty == true)
+                .firstOrNull;
+      if (episode != null) {
+        unawaited(
+          _play(
+            episode.mediaUrl!,
+            episode.title,
+            id: episode.id,
+            seriesId: current.id,
+          ),
+        );
+        return;
+      }
+    } else if (current.mediaUrl?.isNotEmpty == true) {
+      unawaited(_play(current.mediaUrl!, current.title, id: current.id));
+      return;
+    }
+    _details(current);
+  }
+
   void _details(MediaItem item) {
     if (item.kind == MediaKind.live && item.mediaUrl?.isNotEmpty == true) {
       _play(item.mediaUrl!, item.title, live: true, id: item.id);
@@ -572,7 +619,7 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
                           key: const ValueKey('section-body'),
                           child: PageStorage(
                             bucket: _pageStorage,
-                            child: _mobileMore ? _morePage() : _sectionPage(),
+                            child: _libraryBody(context),
                           ),
                         ),
                       ],
@@ -586,6 +633,21 @@ class _NovaShellState extends State<NovaShell> with WindowListener {
       },
     ),
   );
+
+  Widget _libraryBody(BuildContext context) {
+    final page = _mobileMore ? _morePage() : _sectionPage();
+    if (!isWindowsDesktop) return page;
+    return WindowsLibraryActions(
+      play: _playPreview,
+      child: WindowsSectionMotion(
+        section: _section,
+        enabled:
+            _section != NovaSection.live &&
+            windowsMotionEnabled(context, app.settings.animations),
+        child: page,
+      ),
+    );
+  }
 
   Widget _sectionPage() => switch (_section) {
     NovaSection.home => HomeHub(

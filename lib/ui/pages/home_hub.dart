@@ -5,6 +5,7 @@ import '../../state/app_controller.dart';
 import '../adaptive.dart';
 import '../tv/tv_widgets.dart';
 import '../widgets/media_artwork.dart';
+import '../widgets/windows_motion.dart';
 import 'catalog_page.dart';
 
 class HomeHub extends StatelessWidget {
@@ -81,82 +82,92 @@ class HomeHub extends StatelessWidget {
                     ? 220
                     : 275,
               ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: MediaArtwork(
-                      item: featured,
-                      landscape: true,
-                      controller: controller,
-                    ),
-                  ),
-                  const Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Color(0xF5080B14),
-                            Color(0xA0080B14),
-                            Color(0x40080B14),
-                          ],
+              child: WindowsHoverMotion(
+                animations: controller.settings.animations,
+                builder: (hovering) => Stack(
+                  children: [
+                    Positioned.fill(
+                      child: AnimatedScale(
+                        scale: hovering ? 1.035 : 1,
+                        duration: hovering
+                            ? const Duration(milliseconds: 330)
+                            : const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: MediaArtwork(
+                          item: featured,
+                          landscape: true,
+                          controller: controller,
                         ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.all(television ? 16 : 22),
-                    child: television
-                        ? _tvFeaturedContent(featured)
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text(
-                                'UNE ENVIE À DÉCOUVRIR',
-                                style: TextStyle(
-                                  letterSpacing: 2,
-                                  fontSize: 11,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                featured.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: mobile ? 25 : 30,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                featured.category,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 16),
-                              Wrap(
-                                spacing: 12,
-                                runSpacing: 8,
-                                children: [
-                                  FilledButton.icon(
-                                    onPressed: () => onDetails(featured),
-                                    icon: const Icon(Icons.play_arrow),
-                                    label: const Text('Découvrir'),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed:
-                                        controller.shuffleRecommendations,
-                                    icon: const Icon(Icons.shuffle),
-                                    label: const Text('Autre suggestion'),
-                                  ),
-                                ],
-                              ),
+                    const Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0xF5080B14),
+                              Color(0xA0080B14),
+                              Color(0x40080B14),
                             ],
                           ),
-                  ),
-                ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(television ? 16 : 22),
+                      child: television
+                          ? _tvFeaturedContent(featured)
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Text(
+                                  'UNE ENVIE À DÉCOUVRIR',
+                                  style: TextStyle(
+                                    letterSpacing: 2,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  featured.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: mobile ? 25 : 30,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  featured.category,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 16),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  children: [
+                                    FilledButton.icon(
+                                      onPressed: () => onDetails(featured),
+                                      icon: const Icon(Icons.play_arrow),
+                                      label: const Text('Découvrir'),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed:
+                                          controller.shuffleRecommendations,
+                                      icon: const Icon(Icons.shuffle),
+                                      label: const Text('Autre suggestion'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

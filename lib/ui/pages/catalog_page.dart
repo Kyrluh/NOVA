@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../domain/catalog_preferences.dart';
@@ -9,6 +11,8 @@ import '../theme.dart';
 import '../adaptive.dart';
 import '../widgets/media_artwork.dart';
 import '../widgets/platform_logo.dart';
+import '../widgets/windows_motion.dart';
+import '../widgets/windows_library.dart';
 
 class MediaCatalogPage extends StatefulWidget {
   const MediaCatalogPage({
@@ -847,6 +851,95 @@ class MediaPoster extends StatefulWidget {
 class _MediaPosterState extends State<MediaPoster> {
   bool _hover = false;
   bool _focused = false;
+  final _artwork = GlobalKey();
+  final _preview = OverlayPortalController();
+  Timer? _previewTimer;
+
+  Rect? get _artworkRect {
+    final box = _artwork.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
+  void _hidePreview() {
+    _previewTimer?.cancel();
+    if (_preview.isShowing) _preview.hide();
+  }
+
+  void _delayPreview({required bool show}) {
+    _previewTimer?.cancel();
+    _previewTimer = Timer(Duration(milliseconds: show ? 500 : 160), () {
+      if (!mounted) return;
+      if (show) {
+        if (ModalRoute.of(context)?.isCurrent ?? true) _preview.show();
+      } else {
+        _hidePreview();
+      }
+    });
+  }
+
+  void _open() {
+    _hidePreview();
+    WindowsPosterOrigin.open(
+      isWindowsDesktop ? _artworkRect : null,
+      widget.onTap,
+    );
+  }
+
+  @override
+  void didUpdateWidget(MediaPoster oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.item.id != oldWidget.item.id) _previewTimer?.cancel();
+  }
+
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _buildPreview(BuildContext context) {
+    final rect = _artworkRect;
+    final overlay = Overlay.of(this.context).context.findRenderObject();
+    if (rect == null || overlay is! RenderBox || !overlay.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final anchor = overlay.globalToLocal(rect.topLeft) & rect.size;
+    final width = (overlay.size.width - 24).clamp(0.0, 290.0);
+    final left = anchor.right + width + 18 <= overlay.size.width
+        ? anchor.right + 6
+        : anchor.left - width - 6;
+    final play = WindowsLibraryActions.playbackOf(this.context);
+    return Positioned(
+      left: left.clamp(
+        12.0,
+        (overlay.size.width - width - 12).clamp(12.0, double.infinity),
+      ),
+      top: anchor.top.clamp(
+        12.0,
+        (overlay.size.height - 310).clamp(12.0, double.infinity),
+      ),
+      width: width,
+      child: MouseRegion(
+        onEnter: (_) => _previewTimer?.cancel(),
+        onExit: (_) => _delayPreview(show: false),
+        child: WindowsPosterPreview(
+          app: widget.controller,
+          item: widget.item,
+          open: _open,
+          play: () {
+            if (play == null) {
+              _open();
+            } else {
+              _hidePreview();
+              play(widget.item);
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   void _removeFromResume() {
     final app = widget.controller;
@@ -867,6 +960,7 @@ class _MediaPosterState extends State<MediaPoster> {
   }
 
   Future<void> _showContextMenu(Offset position) async {
+    _hidePreview();
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final local = overlay.globalToLocal(position);
@@ -905,16 +999,24 @@ class _MediaPosterState extends State<MediaPoster> {
             widget.controller.latestProgressFor(item);
         final ongoing = widget.controller.canResume(item);
         final accent = Theme.of(context).colorScheme.primary;
-        return MouseRegion(
+        final motion = windowsMotionEnabled(
+          context,
+          widget.controller.settings.animations,
+        );
+        final poster = MouseRegion(
           onEnter: (_) {
             setState(() => _hover = true);
+            if (isWindowsDesktop && !isLive) _delayPreview(show: true);
             widget.controller.prefetchDetails(
               item,
               priority: true,
               relevant: () => mounted && _hover && widget.item.id == item.id,
             );
           },
-          onExit: (_) => setState(() => _hover = false),
+          onExit: (_) {
+            setState(() => _hover = false);
+            if (isWindowsDesktop && !isLive) _delayPreview(show: false);
+          },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onSecondaryTapDown: ongoing
@@ -928,6 +1030,7 @@ class _MediaPosterState extends State<MediaPoster> {
               children: [
                 Expanded(
                   child: AnimatedContainer(
+                    key: isWindowsDesktop ? _artwork : null,
                     duration: Duration(
                       milliseconds: widget.controller.settings.animations
                           ? 160
@@ -944,7 +1047,9 @@ class _MediaPosterState extends State<MediaPoster> {
                       boxShadow: _hover
                           ? [
                               BoxShadow(
-                                color: Color(item.palette).withAlpha(35),
+                                color: motion
+                                    ? accent.withValues(alpha: .32)
+                                    : Color(item.palette).withAlpha(35),
                                 blurRadius: 22,
                                 offset: const Offset(0, 5),
                               ),
@@ -955,9 +1060,16 @@ class _MediaPosterState extends State<MediaPoster> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        CataloguePreviewArtwork(
-                          item: item,
-                          controller: widget.controller,
+                        AnimatedScale(
+                          scale: motion && _hover ? 1.075 : 1,
+                          duration: motion
+                              ? const Duration(milliseconds: 210)
+                              : Duration.zero,
+                          curve: Curves.easeOutCubic,
+                          child: CataloguePreviewArtwork(
+                            item: item,
+                            controller: widget.controller,
+                          ),
                         ),
                         Material(
                           type: MaterialType.transparency,
@@ -975,7 +1087,7 @@ class _MediaPosterState extends State<MediaPoster> {
                                 );
                               }
                             },
-                            onTap: widget.onTap,
+                            onTap: _open,
                             focusColor: novaHighlight.withAlpha(35),
                             hoverColor: Colors.white.withAlpha(8),
                             child: Semantics(
@@ -1109,6 +1221,13 @@ class _MediaPosterState extends State<MediaPoster> {
             ),
           ),
         );
+        return isWindowsDesktop && !isLive
+            ? OverlayPortal(
+                controller: _preview,
+                overlayChildBuilder: _buildPreview,
+                child: poster,
+              )
+            : poster;
       },
     );
   }

@@ -1,6 +1,7 @@
 // User interaction checks with a fake media backend and no native GPU surface.
 // Native subtitle decoding is covered by tool/subtitle_smoke_test.dart.
 import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,40 @@ import 'package:nova_iptv/player/tv_channel_panel.dart';
 import 'desktop_fullscreen_test.dart' show FakeFullscreenWindow;
 
 void main() {
+  testWidgets('Windows fullscreen channel panel opens only after right click', (
+    tester,
+  ) async {
+    final desktop = DesktopFullscreen(window: FakeFullscreenWindow());
+    addTearDown(desktop.dispose);
+    final fixture = await _mount(
+      tester,
+      live: true,
+      desktop: desktop,
+      channelChoices: const [
+        TvChannelOption(id: 'one', title: 'Une chaîne', category: 'France'),
+      ],
+      onSelectChannel: (_) {},
+    );
+    final fullscreen = desktop.toggle();
+    await tester.pumpAndSettle();
+    await fullscreen;
+    final edge = tester.getTopLeft(find.byType(Video)) + const Offset(3, 80);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: edge + const Offset(80, 0));
+    await mouse.moveTo(edge);
+    await tester.pumpAndSettle();
+    expect(find.byType(TvChannelPanel), findsNothing);
+    await mouse.removePointer();
+    final rightClick = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await rightClick.down(edge);
+    await rightClick.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(TvChannelPanel), findsOneWidget);
+    expect(fixture.platform.openCount, 1);
+  }, variant: TargetPlatformVariant({TargetPlatform.windows}));
   testWidgets(
     'Windows global media registration avoids duplicate toggles and releases the key',
     (tester) async {

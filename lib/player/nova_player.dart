@@ -22,6 +22,7 @@ import 'intro_skip.dart';
 import 'seek_coordinator.dart';
 import 'tv_channel_panel.dart';
 import 'tv_media3_player.dart';
+import '../ui/widgets/windows_motion.dart';
 
 /// Injectable media surface for deterministic interaction tests.
 class NovaPlayerBackend {
@@ -82,6 +83,7 @@ class NovaPlayer extends StatefulWidget {
     this.channelProgrammeFor,
     this.channelGuideChanges,
     this.onChannelGuideRequested,
+    this.desktopAnimations = true,
   });
 
   final String uri;
@@ -130,6 +132,7 @@ class NovaPlayer extends StatefulWidget {
   final String? Function(String channelId)? channelProgrammeFor;
   final Listenable? channelGuideChanges;
   final ValueChanged<String>? onChannelGuideRequested;
+  final bool desktopAnimations;
 
   @override
   State<NovaPlayer> createState() => _NovaPlayerState();
@@ -1700,17 +1703,34 @@ class _NovaPlayerState extends State<NovaPlayer>
                             width: (MediaQuery.sizeOf(context).width * .48)
                                 .clamp(220.0, 440.0),
                             height: double.infinity,
-                            child: TvChannelPanel(
-                              channels: widget.channelChoices,
-                              programmeFor: widget.channelProgrammeFor,
-                              guideChanges: widget.channelGuideChanges,
-                              onGuideRequested: widget.onChannelGuideRequested,
-                              selectedId: widget.selectedChannelId,
-                              onClose: _closeChannels,
-                              onSelected: (id) {
-                                widget.onSelectChannel?.call(id);
-                                _closeChannels();
-                              },
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(begin: -1, end: 0),
+                              duration:
+                                  windowsMotionEnabled(
+                                    context,
+                                    widget.desktopAnimations,
+                                  )
+                                  ? const Duration(milliseconds: 220)
+                                  : Duration.zero,
+                              curve: Curves.easeOutCubic,
+                              builder: (context, offset, child) =>
+                                  FractionalTranslation(
+                                    translation: Offset(offset, 0),
+                                    child: child,
+                                  ),
+                              child: TvChannelPanel(
+                                channels: widget.channelChoices,
+                                programmeFor: widget.channelProgrammeFor,
+                                guideChanges: widget.channelGuideChanges,
+                                onGuideRequested:
+                                    widget.onChannelGuideRequested,
+                                selectedId: widget.selectedChannelId,
+                                onClose: _closeChannels,
+                                onSelected: (id) {
+                                  widget.onSelectChannel?.call(id);
+                                  _closeChannels();
+                                },
+                              ),
                             ),
                           ),
                         ),

@@ -1033,6 +1033,8 @@ class LivePageState extends State<LivePage> {
                           uri: item.mediaUrl!,
                           title: item.title,
                           isLive: true,
+                          desktopAnimations:
+                              widget.controller.settings.animations,
                           selectedChannelId: item.id,
                           channelChoices: _cachedChoices,
                           onSelectChannel: (id) {
