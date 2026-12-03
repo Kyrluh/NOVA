@@ -49,13 +49,12 @@ void main() {
         await tester.pumpAndSettle();
         final grid = find.byKey(const ValueKey('live-channel-grid'));
         expect(grid, findsOneWidget);
+        expect(tester.getSize(grid).width, greaterThan(android ? 340 : 1150));
+        expect(find.byType(_PlayerProbe), findsNothing);
         final channel = find.descendant(
           of: grid,
           matching: find.text(_channels.first.title),
         );
-        await tester.tap(channel);
-        await tester.pumpAndSettle();
-        expect(find.byType(_PlayerProbe), findsOneWidget);
         await tester.tap(
           find
               .descendant(
@@ -66,6 +65,14 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(app.favorites, contains(_channels.first.id));
+        await tester.tap(channel);
+        await tester.pumpAndSettle();
+        expect(find.byType(_PlayerProbe), findsOneWidget);
+        expect(grid, findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(grid, findsOneWidget);
+        expect(find.byType(_PlayerProbe), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

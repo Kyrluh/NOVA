@@ -53,6 +53,7 @@ class LivePageState extends State<LivePage> {
   String? _selectedId;
   Timer? _guideTick;
   bool _playbackSuspended = false;
+  bool _gridPlayerOpen = false;
   Completer<void>? _playerRelease;
   bool get playbackSuspended => _playbackSuspended;
   String? get selectedId => _selectedId;
@@ -179,6 +180,21 @@ class LivePageState extends State<LivePage> {
       ];
       return LayoutBuilder(
         builder: (context, constraints) {
+          if (widget.controller.settings.liveChannelGrid) {
+            return Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _heading(channels.length),
+                  const SizedBox(height: 12),
+                  _categoryChips(categories, channels),
+                  const SizedBox(height: 10),
+                  Expanded(child: _channelPanel(filtered, selected)),
+                ],
+              ),
+            );
+          }
           if (NovaAdaptiveScope.isAndroid(context)) {
             return _mobileLayout(
               constraints,
@@ -227,11 +243,7 @@ class LivePageState extends State<LivePage> {
                         const SizedBox(width: 14),
                       ],
                       SizedBox(
-                        width: widget.controller.settings.liveChannelGrid
-                            ? (constraints.maxWidth * .32).clamp(220.0, 410.0)
-                            : wide
-                            ? 220
-                            : 200,
+                        width: wide ? 220 : 200,
                         child: _channelPanel(filtered, selected),
                       ),
                       const SizedBox(width: 20),
@@ -736,7 +748,7 @@ class LivePageState extends State<LivePage> {
         fit: StackFit.expand,
         children: [
           InkWell(
-            onTap: () => _select(item),
+            onTap: () => _openGridChannel(item),
             borderRadius: border,
             child: LiveChannelArtwork(controller: app, channel: item),
           ),
@@ -1088,6 +1100,92 @@ class LivePageState extends State<LivePage> {
     );
   }
 
+  Widget _livePlayer(
+    MediaItem item,
+    VoidCallback released, {
+    VoidCallback? onClose,
+    ValueChanged<MediaItem>? onChannelChanged,
+  }) =>
+      widget.playerBuilder?.call(item, released) ??
+      NovaPlayer(
+        onReleased: released,
+        onClose: onClose,
+        fullscreenController: widget.fullscreenController,
+        key: const ValueKey('live-player'),
+        fullscreenRequests: _fullscreenRequests,
+        uri: item.mediaUrl!,
+        title: item.title,
+        isLive: true,
+        desktopAnimations: widget.controller.settings.animations,
+        selectedChannelId: item.id,
+        channelChoices: _cachedChoices,
+        onSelectChannel: (id) {
+          final next = _channelsById[id];
+          if (next != null &&
+              (onChannelChanged == null || next.mediaUrl?.isNotEmpty == true)) {
+            _select(next);
+            onChannelChanged?.call(next);
+          }
+        },
+        channelProgrammeFor: (id) {
+          final channel = _channelsById[id];
+          if (channel == null) return null;
+          final now = DateTime.now();
+          return widget.controller
+              .guideFor(channel)
+              .where((p) => !p.start.isAfter(now) && p.end.isAfter(now))
+              .firstOrNull
+              ?.title;
+        },
+        channelGuideChanges: widget.controller,
+        onChannelGuideRequested: (id) {
+          final channel = _channelsById[id];
+          final source = channel?.sourceId;
+          if (source != null) {
+            unawaited(widget.controller.sources?.ensureEpg(source));
+          }
+        },
+        liveGuideBuilder: (compact) => LiveGuideHud(
+          controller: widget.controller,
+          channel: item,
+          compact: compact,
+        ),
+        initialVolume: widget.controller.settings.volume,
+        touchGestures: widget.controller.settings.touchGestures,
+        brightnessGestures: widget.controller.settings.brightnessGestures,
+        volumeGestures: widget.controller.settings.volumeGestures,
+        seekGestures: widget.controller.settings.seekGestures,
+        reconnectEnabled: widget.controller.settings.reconnectEnabled,
+        reconnectAttempts: widget.controller.settings.reconnectAttempts,
+        reconnectDelaySeconds: widget.controller.settings.reconnectDelaySeconds,
+        pictureInPicture: widget.controller.settings.pictureInPicture,
+        landscapeFullscreen: widget.controller.settings.landscapeFullscreen,
+      );
+
+  Future<void> _openGridChannel(MediaItem item) async {
+    if (_gridPlayerOpen ||
+        !widget.nativeReady ||
+        item.mediaUrl?.isNotEmpty != true)
+      return;
+    _gridPlayerOpen = true;
+    _select(item);
+    try {
+      await showLiveChannelPlayer(
+        context,
+        widget.controller,
+        item,
+        (channel, change, close) => _livePlayer(
+          channel,
+          () {},
+          onClose: close,
+          onChannelChanged: change,
+        ),
+      );
+    } finally {
+      _gridPlayerOpen = false;
+    }
+  }
+
   Widget _livePreview(MediaItem item, {bool compact = false}) {
     final started = _selectedId == item.id && item.mediaUrl?.isNotEmpty == true;
     final playing = started && widget.nativeReady && !_playbackSuspended;
@@ -1113,71 +1211,7 @@ class LivePageState extends State<LivePage> {
                     )
                   : bounds.maxWidth * 9 / 16,
               child: playing
-                  ? widget.playerBuilder?.call(item, released) ??
-                        NovaPlayer(
-                          onReleased: released,
-                          fullscreenController: widget.fullscreenController,
-                          key: const ValueKey('live-player'),
-                          fullscreenRequests: _fullscreenRequests,
-                          uri: item.mediaUrl!,
-                          title: item.title,
-                          isLive: true,
-                          desktopAnimations:
-                              widget.controller.settings.animations,
-                          selectedChannelId: item.id,
-                          channelChoices: _cachedChoices,
-                          onSelectChannel: (id) {
-                            final next = _channelsById[id];
-                            if (next != null) _select(next);
-                          },
-                          channelProgrammeFor: (id) {
-                            final channel = _channelsById[id];
-                            if (channel == null) return null;
-                            final now = DateTime.now();
-                            return widget.controller
-                                .guideFor(channel)
-                                .where(
-                                  (p) =>
-                                      !p.start.isAfter(now) &&
-                                      p.end.isAfter(now),
-                                )
-                                .firstOrNull
-                                ?.title;
-                          },
-                          channelGuideChanges: widget.controller,
-                          onChannelGuideRequested: (id) {
-                            final channel = _channelsById[id];
-                            final source = channel?.sourceId;
-                            if (source != null) {
-                              unawaited(
-                                widget.controller.sources?.ensureEpg(source),
-                              );
-                            }
-                          },
-                          liveGuideBuilder: (compact) => LiveGuideHud(
-                            controller: widget.controller,
-                            channel: item,
-                            compact: compact,
-                          ),
-                          initialVolume: widget.controller.settings.volume,
-                          touchGestures:
-                              widget.controller.settings.touchGestures,
-                          brightnessGestures:
-                              widget.controller.settings.brightnessGestures,
-                          volumeGestures:
-                              widget.controller.settings.volumeGestures,
-                          seekGestures: widget.controller.settings.seekGestures,
-                          reconnectEnabled:
-                              widget.controller.settings.reconnectEnabled,
-                          reconnectAttempts:
-                              widget.controller.settings.reconnectAttempts,
-                          reconnectDelaySeconds:
-                              widget.controller.settings.reconnectDelaySeconds,
-                          pictureInPicture:
-                              widget.controller.settings.pictureInPicture,
-                          landscapeFullscreen:
-                              widget.controller.settings.landscapeFullscreen,
-                        )
+                  ? _livePlayer(item, released)
                   : ColoredBox(
                       color: novaSurface,
                       child: Center(

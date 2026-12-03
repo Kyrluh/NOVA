@@ -93,10 +93,14 @@ void main() {
           expect(row.hitTestable(), findsOneWidget);
           expect(tester.widget<TvTile>(row).focusNode?.hasFocus, isTrue);
           expect(tester.widget<TvTile>(row).selected, isTrue);
-          expect(
-            find.byKey(const ValueKey('tv-live-channel-grid')),
-            grid ? findsOneWidget : findsNothing,
+          final channelGrid = find.byKey(
+            const ValueKey('tv-live-channel-grid'),
           );
+          expect(channelGrid, grid ? findsOneWidget : findsNothing);
+          if (grid) {
+            expect(tester.getSize(channelGrid).width, greaterThan(900));
+            expect(find.text('Regarder'), findsNothing);
+          }
           expect(tester.takeException(), isNull);
         }
       },

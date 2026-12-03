@@ -32,6 +32,7 @@ class TvLive extends StatefulWidget {
 class TvLiveState extends State<TvLive> {
   bool _watching = true;
   bool _playerMounted = false;
+  bool _gridPlayerOpen = false;
   bool handleBack() {
     if (!_playerMounted) return false;
     _back.value++;
@@ -108,11 +109,20 @@ class TvLiveState extends State<TvLive> {
     super.dispose();
   }
 
-  void _change(List<MediaItem> channels, MediaItem selected, int delta) {
+  void _change(
+    List<MediaItem> channels,
+    MediaItem selected,
+    int delta,
+    ValueChanged<MediaItem>? onChannelChanged,
+  ) {
     final index = channels.indexWhere((c) => c.id == selected.id);
     final next = index + delta;
     if (index >= 0 && next >= 0 && next < channels.length) {
-      _selectChannel(channels[next]);
+      final channel = channels[next];
+      if (onChannelChanged != null && channel.mediaUrl?.isNotEmpty != true)
+        return;
+      _selectChannel(channel);
+      onChannelChanged?.call(channel);
     }
   }
 
@@ -134,6 +144,91 @@ class TvLiveState extends State<TvLive> {
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (_, bounds) => _buildLive(bounds.maxWidth));
+
+  Widget _player(
+    MediaItem selected,
+    List<MediaItem> channels, {
+    VoidCallback? onClose,
+    ValueChanged<MediaItem>? onChannelChanged,
+  }) {
+    final app = widget.controller;
+    return NovaPlayer(
+      key: const ValueKey('tv-live-player'),
+      television: true,
+      pictureInPicture: false,
+      touchGestures: false,
+      handleBackInternally: onClose != null,
+      uri: selected.mediaUrl!,
+      title: selected.title,
+      isLive: true,
+      liveGuideBuilder: (compact) =>
+          LiveGuideHud(controller: app, channel: selected, compact: compact),
+      fullscreenRequests: onClose == null ? _fullscreen : null,
+      backRequests: onClose == null ? _back : null,
+      onClose:
+          onClose ??
+          () {
+            setState(() => _watching = false);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _firstChannelFocus.requestFocus();
+              }
+            });
+          },
+      initialVolume: app.settings.volume,
+      reconnectEnabled: app.settings.reconnectEnabled,
+      reconnectAttempts: app.settings.reconnectAttempts,
+      reconnectDelaySeconds: app.settings.reconnectDelaySeconds,
+      onPreviousChannel: () =>
+          _change(channels, selected, -1, onChannelChanged),
+      onNextChannel: () => _change(channels, selected, 1, onChannelChanged),
+      channelChoices: _channelChoices,
+      channelProgrammeFor: _currentProgramme,
+      channelGuideChanges: app,
+      onChannelGuideRequested: _requestChannelGuide,
+      selectedChannelId: selected.id,
+      onSelectChannel: (id) {
+        final channel = _channelsById[id];
+        if (channel != null &&
+            (onChannelChanged == null ||
+                channel.mediaUrl?.isNotEmpty == true)) {
+          if (onChannelChanged == null) {
+            _category = channel.category;
+            _search.clear();
+          }
+          _selectChannel(channel);
+          onChannelChanged?.call(channel);
+        }
+      },
+    );
+  }
+
+  Future<void> _openGridChannel(
+    MediaItem channel,
+    List<MediaItem> channels,
+  ) async {
+    if (_gridPlayerOpen ||
+        !widget.nativeReady ||
+        channel.mediaUrl?.isNotEmpty != true)
+      return;
+    _gridPlayerOpen = true;
+    _selectChannel(channel);
+    try {
+      await showLiveChannelPlayer(
+        context,
+        widget.controller,
+        channel,
+        (selected, change, close) => _player(
+          selected,
+          channels,
+          onClose: close,
+          onChannelChanged: change,
+        ),
+      );
+    } finally {
+      _gridPlayerOpen = false;
+    }
+  }
 
   Widget _buildLive(double width) => ListenableBuilder(
     listenable: widget.controller,
@@ -164,7 +259,10 @@ class TvLiveState extends State<TvLive> {
       }
       final channels = _filteredChannels;
       final grid = app.settings.liveChannelGrid;
-      final columns = grid ? liveGridColumns((width - 20) * 4 / 11) : 1;
+      final inlineFilters = grid && width >= 600;
+      Widget filterControl(Widget child) =>
+          inlineFilters ? Expanded(child: child) : child;
+      final columns = grid ? liveGridColumns(width) : 1;
       final rowHeight = grid
           ? liveGridTileHeight(context)
           : 104.0 +
@@ -190,6 +288,7 @@ class TvLiveState extends State<TvLive> {
       }
       final selected = _channelsById[_selectedId] ?? channels.firstOrNull;
       _playerMounted =
+          !grid &&
           _watching &&
           selected?.mediaUrl?.isNotEmpty == true &&
           widget.nativeReady;
@@ -200,83 +299,103 @@ class TvLiveState extends State<TvLive> {
             flex: 4,
             child: Column(
               children: [
-                NovaSearchField(
-                  television: true,
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) {
-                    if (channels.isNotEmpty) _firstChannelFocus.requestFocus();
-                  },
-                  decoration: const InputDecoration(
-                    labelText: 'Rechercher une chaîne',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('tv-live-group-${_category ?? 'all'}'),
-                  initialValue: _category,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Catégorie'),
-                  items: [
-                    const DropdownMenuItem<String>(
-                      value: null,
-                      child: Text('Toutes les chaînes'),
-                    ),
-                    for (final group in _categories)
-                      DropdownMenuItem(
-                        value: group,
-                        child: Text(group, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => _category = value),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<CatalogOrder>(
-                  key: ValueKey(
-                    'tv-live-order-${app.catalogPreferences.ruleFor(MediaKind.live).order.name}',
-                  ),
-                  initialValue: app.catalogPreferences
-                      .ruleFor(MediaKind.live)
-                      .order,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Ordre des chaînes',
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: CatalogOrder.source,
-                      child: Text('Ordre de la source'),
-                    ),
-                    DropdownMenuItem(
-                      value: CatalogOrder.titleAsc,
-                      child: Text('Titre · A → Z'),
-                    ),
-                    DropdownMenuItem(
-                      value: CatalogOrder.titleDesc,
-                      child: Text('Titre · Z → A'),
-                    ),
-                    DropdownMenuItem(
-                      value: CatalogOrder.category,
-                      child: Text('Mes catégories'),
-                    ),
-                    DropdownMenuItem(
-                      value: CatalogOrder.yearDesc,
-                      child: Text('Année'),
-                    ),
-                  ],
-                  onChanged: (order) {
-                    if (order != null) {
-                      app.updateCatalogPreferences(
-                        app.catalogPreferences.copyWithRule(
-                          MediaKind.live,
-                          app.catalogPreferences
-                              .ruleFor(MediaKind.live)
-                              .copyWith(order: order),
+                Flex(
+                  direction: inlineFilters ? Axis.horizontal : Axis.vertical,
+                  crossAxisAlignment: inlineFilters
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.stretch,
+                  children: [
+                    filterControl(
+                      NovaSearchField(
+                        television: true,
+                        controller: _search,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) {
+                          if (channels.isNotEmpty)
+                            _firstChannelFocus.requestFocus();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Rechercher une chaîne',
+                          prefixIcon: Icon(Icons.search),
                         ),
-                      );
-                    }
-                  },
+                      ),
+                    ),
+                    const SizedBox(width: 10, height: 10),
+                    filterControl(
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('tv-live-group-${_category ?? 'all'}'),
+                        initialValue: _category,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Catégorie',
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('Toutes les chaînes'),
+                          ),
+                          for (final group in _categories)
+                            DropdownMenuItem(
+                              value: group,
+                              child: Text(
+                                group,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) => setState(() => _category = value),
+                      ),
+                    ),
+                    const SizedBox(width: 10, height: 10),
+                    filterControl(
+                      DropdownButtonFormField<CatalogOrder>(
+                        key: ValueKey(
+                          'tv-live-order-${app.catalogPreferences.ruleFor(MediaKind.live).order.name}',
+                        ),
+                        initialValue: app.catalogPreferences
+                            .ruleFor(MediaKind.live)
+                            .order,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Ordre des chaînes',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: CatalogOrder.source,
+                            child: Text('Ordre de la source'),
+                          ),
+                          DropdownMenuItem(
+                            value: CatalogOrder.titleAsc,
+                            child: Text('Titre · A → Z'),
+                          ),
+                          DropdownMenuItem(
+                            value: CatalogOrder.titleDesc,
+                            child: Text('Titre · Z → A'),
+                          ),
+                          DropdownMenuItem(
+                            value: CatalogOrder.category,
+                            child: Text('Mes catégories'),
+                          ),
+                          DropdownMenuItem(
+                            value: CatalogOrder.yearDesc,
+                            child: Text('Année'),
+                          ),
+                        ],
+                        onChanged: (order) {
+                          if (order != null) {
+                            app.updateCatalogPreferences(
+                              app.catalogPreferences.copyWithRule(
+                                MediaKind.live,
+                                app.catalogPreferences
+                                    .ruleFor(MediaKind.live)
+                                    .copyWith(order: order),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Expanded(
@@ -296,7 +415,9 @@ class TvLiveState extends State<TvLive> {
                             selected: selected?.id == item.id,
                             label: item.title,
                             onPressed: () {
-                              if (_watching &&
+                              if (grid) {
+                                unawaited(_openGridChannel(item, channels));
+                              } else if (_watching &&
                                   selected?.id == item.id &&
                                   _selectedId == item.id) {
                                 _fullscreen.value++;
@@ -373,139 +494,96 @@ class TvLiveState extends State<TvLive> {
               ],
             ),
           ),
-          const SizedBox(width: 20),
-          Expanded(
-            flex: 7,
-            child: selected == null
-                ? const Center(
-                    child: Text('Ajoutez une source ou changez vos filtres.'),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _playerMounted
-                            ? NovaPlayer(
-                                key: const ValueKey('tv-live-player'),
-                                television: true,
-                                pictureInPicture: false,
-                                touchGestures: false,
-                                handleBackInternally: false,
-                                uri: selected.mediaUrl!,
-                                title: selected.title,
-                                isLive: true,
-                                liveGuideBuilder: (compact) => LiveGuideHud(
-                                  controller: app,
-                                  channel: selected,
-                                  compact: compact,
+          if (!grid) ...[
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 7,
+              child: selected == null
+                  ? const Center(
+                      child: Text('Ajoutez une source ou changez vos filtres.'),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _playerMounted
+                              ? _player(selected, channels)
+                              : const Center(
+                                  child: Icon(
+                                    Icons.live_tv,
+                                    size: 64,
+                                    color: novaMuted,
+                                  ),
                                 ),
-                                fullscreenRequests: _fullscreen,
-                                backRequests: _back,
-                                onClose: () {
-                                  setState(() => _watching = false);
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    if (mounted) {
-                                      _firstChannelFocus.requestFocus();
-                                    }
-                                  });
-                                },
-                                initialVolume: app.settings.volume,
-                                reconnectEnabled: app.settings.reconnectEnabled,
-                                reconnectAttempts:
-                                    app.settings.reconnectAttempts,
-                                reconnectDelaySeconds:
-                                    app.settings.reconnectDelaySeconds,
-                                onPreviousChannel: () =>
-                                    _change(channels, selected, -1),
-                                onNextChannel: () =>
-                                    _change(channels, selected, 1),
-                                channelChoices: _channelChoices,
-                                channelProgrammeFor: _currentProgramme,
-                                channelGuideChanges: app,
-                                onChannelGuideRequested: _requestChannelGuide,
-                                selectedChannelId: selected.id,
-                                onSelectChannel: (id) {
-                                  final channel = _channelsById[id];
-                                  if (channel != null) {
-                                    _category = channel.category;
-                                    _search.clear();
-                                    _selectChannel(channel);
-                                  }
-                                },
-                              )
-                            : const Center(
-                                child: Icon(
-                                  Icons.live_tv,
-                                  size: 64,
-                                  color: novaMuted,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        selected.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w700,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          FilledButton.icon(
-                            onPressed: () {
-                              if (!_watching) setState(() => _watching = true);
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) _fullscreen.value++;
-                              });
-                              WidgetsBinding.instance.scheduleFrame();
-                            },
-                            icon: const Icon(Icons.fullscreen),
-                            label: const Text('Regarder'),
+                        const SizedBox(height: 12),
+                        Text(
+                          selected.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w700,
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: 'Favori',
-                            onPressed: () => app.toggleFavorite(selected.id),
-                            icon: Icon(
-                              app.favorites.contains(selected.id)
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                              color: app.favorites.contains(selected.id)
-                                  ? novaHighlight
-                                  : null,
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () {
+                                if (!_watching)
+                                  setState(() => _watching = true);
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  if (mounted) _fullscreen.value++;
+                                });
+                                WidgetsBinding.instance.scheduleFrame();
+                              },
+                              icon: const Icon(Icons.fullscreen),
+                              label: const Text('Regarder'),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Builder(
-                        builder: (context) {
-                          final now = DateTime.now();
-                          final current = app
-                              .guideFor(selected)
-                              .where(
-                                (p) =>
-                                    !p.start.isAfter(now) && p.end.isAfter(now),
-                              )
-                              .firstOrNull;
-                          return Text(
-                            current == null
-                                ? 'OK : choisir la chaîne · OK à nouveau : plein écran'
-                                : '${current.title}\n${current.description}',
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: novaMuted),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-          ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              tooltip: 'Favori',
+                              onPressed: () => app.toggleFavorite(selected.id),
+                              icon: Icon(
+                                app.favorites.contains(selected.id)
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                color: app.favorites.contains(selected.id)
+                                    ? novaHighlight
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Builder(
+                          builder: (context) {
+                            final now = DateTime.now();
+                            final current = app
+                                .guideFor(selected)
+                                .where(
+                                  (p) =>
+                                      !p.start.isAfter(now) &&
+                                      p.end.isAfter(now),
+                                )
+                                .firstOrNull;
+                            return Text(
+                              current == null
+                                  ? 'OK : choisir la chaîne · OK à nouveau : plein écran'
+                                  : '${current.title}\n${current.description}',
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: novaMuted),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         ],
       );
     },

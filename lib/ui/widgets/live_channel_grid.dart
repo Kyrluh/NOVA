@@ -8,6 +8,56 @@ import 'channel_programme.dart';
 
 int liveGridColumns(double width) => (width / 102).floor().clamp(1, 6);
 
+Future<void> showLiveChannelPlayer(
+  BuildContext context,
+  AppController app,
+  MediaItem initial,
+  Widget Function(MediaItem, ValueChanged<MediaItem>, VoidCallback) player,
+) {
+  var channel = initial;
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            title: Text(
+              channel.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            actions: [
+              ListenableBuilder(
+                listenable: app,
+                builder: (context, _) {
+                  final favorite = app.favorites.contains(channel.id);
+                  return IconButton(
+                    tooltip: favorite
+                        ? 'Retirer des favoris'
+                        : 'Ajouter aux favoris',
+                    onPressed: () => app.toggleFavorite(channel.id),
+                    icon: Icon(
+                      favorite ? Icons.favorite : Icons.favorite_border,
+                      color: favorite ? novaHighlight : null,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: player(
+              channel,
+              (next) => update(() => channel = next),
+              () => Navigator.pop(context),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 double liveGridTileHeight(BuildContext context) =>
     124 + (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(0, 40) * 4;
 
