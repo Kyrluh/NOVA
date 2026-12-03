@@ -20,6 +20,56 @@ import 'package:nova_iptv/ui/theme.dart';
 import 'package:nova_iptv/ui/widgets/media_artwork.dart';
 
 void main() {
+  for (final android in [false, true]) {
+    testWidgets(
+      'Live grid keeps channel selection and favourites (Android: $android)',
+      (tester) async {
+        final app = await _app(tester, items: _channels);
+        app.updateSettings(app.settings.copyWith(liveChannelGrid: true));
+        _size(tester, android ? const Size(390, 844) : const Size(1280, 800));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: novaTheme(app.settings.accent),
+            home: NovaAdaptiveScope(
+              android: android,
+              child: Scaffold(
+                body: LivePage(
+                  controller: app,
+                  onOpenUrl: () {},
+                  playerBuilder: (item, released) => _PlayerProbe(
+                    onCreate: () {},
+                    onDispose: released,
+                    title: item.title,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final grid = find.byKey(const ValueKey('live-channel-grid'));
+        expect(grid, findsOneWidget);
+        final channel = find.descendant(
+          of: grid,
+          matching: find.text(_channels.first.title),
+        );
+        await tester.tap(channel);
+        await tester.pumpAndSettle();
+        expect(find.byType(_PlayerProbe), findsOneWidget);
+        await tester.tap(
+          find
+              .descendant(
+                of: grid,
+                matching: find.byTooltip('Ajouter aux favoris'),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(app.favorites, contains(_channels.first.id));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'Home with a large catalogue scrolls vertically over its horizontal posters',
     (tester) async {

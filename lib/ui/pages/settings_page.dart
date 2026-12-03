@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'profiles_page.dart';
 import 'app_updates_page.dart';
 import '../widgets/catalog_columns_setting.dart';
+import '../widgets/live_channel_grid.dart';
 import '../widgets/source_reload_button.dart';
 import '../widgets/vps_resume_panel.dart';
 
@@ -485,6 +486,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 CatalogColumnsSetting(controller: widget.controller),
+                LiveChannelLayoutSetting(controller: widget.controller),
                 _SettingRow(
                   title: 'Animations',
                   subtitle: 'Transitions discrètes entre les écrans et sur les affiches.',

@@ -15,6 +15,7 @@ import '../widgets/artwork.dart';
 import '../widgets/live_guide_hud.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/channel_programme.dart';
+import '../widgets/live_channel_grid.dart';
 import '../../player/tv_channel_panel.dart';
 
 class LivePage extends StatefulWidget {
@@ -226,7 +227,11 @@ class LivePageState extends State<LivePage> {
                         const SizedBox(width: 14),
                       ],
                       SizedBox(
-                        width: wide ? 220 : 200,
+                        width: widget.controller.settings.liveChannelGrid
+                            ? (constraints.maxWidth * .32).clamp(220.0, 410.0)
+                            : wide
+                            ? 220
+                            : 200,
                         child: _channelPanel(filtered, selected),
                       ),
                       const SizedBox(width: 20),
@@ -611,33 +616,13 @@ class LivePageState extends State<LivePage> {
             Expanded(
               child: filtered.isEmpty
                   ? _emptyChannels()
-                  : Focus(
-                      onKeyEvent: (_, event) =>
-                          _navigateChannels(event, filtered, selected),
-                      child: ListView.builder(
-                        key: const ValueKey('tv-channel-list'),
-                        controller: _channelsScroll,
-                        physics: const AlwaysScrollableScrollPhysics(
-                          parent: ClampingScrollPhysics(),
-                        ),
-                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                        itemExtent: NovaAdaptiveScope.isAndroid(context)
-                            ? 72
-                            : 86,
-                        itemCount: filtered.length,
-                        itemBuilder: (_, index) => _channelTile(
-                          filtered[index],
-                          selected?.id == filtered[index].id,
-                          index,
-                        ),
-                      ),
-                    ),
+                  : _channelBrowser(filtered, selected),
             ),
             if (!NovaAdaptiveScope.isAndroid(context))
               const Padding(
                 padding: EdgeInsets.fromLTRB(14, 10, 14, 14),
                 child: Text(
-                  '↑ ↓ pour parcourir les chaînes',
+                  'Flèches pour parcourir les chaînes',
                   style: TextStyle(color: novaMuted, fontSize: 10),
                 ),
               ),
@@ -645,15 +630,76 @@ class LivePageState extends State<LivePage> {
         ),
       );
 
+  Widget _channelBrowser(List<MediaItem> items, MediaItem? selected) =>
+      LayoutBuilder(
+        builder: (context, bounds) {
+          final grid = widget.controller.settings.liveChannelGrid;
+          final columns = grid ? liveGridColumns(bounds.maxWidth - 12) : 1;
+          final height = grid
+              ? liveGridTileHeight(context)
+              : NovaAdaptiveScope.isAndroid(context)
+              ? 72.0
+              : 86.0;
+          const padding = EdgeInsets.fromLTRB(6, 0, 6, 8);
+          const physics = AlwaysScrollableScrollPhysics(
+            parent: ClampingScrollPhysics(),
+          );
+          Widget tile(BuildContext context, int index) {
+            final item = items[index];
+            final active = selected?.id == item.id;
+            return grid
+                ? _channelCard(item, active)
+                : _channelTile(item, active, index);
+          }
+
+          return Focus(
+            onKeyEvent: (_, event) => _navigateChannels(
+              event,
+              items,
+              selected,
+              columns,
+              height + (grid ? 8 : 0),
+              grid,
+            ),
+            child: grid
+                ? GridView.builder(
+                    key: const ValueKey('live-channel-grid'),
+                    controller: _channelsScroll,
+                    padding: padding,
+                    physics: physics,
+                    gridDelegate: liveGridDelegate(columns, height),
+                    itemCount: items.length,
+                    itemBuilder: tile,
+                  )
+                : ListView.builder(
+                    key: const ValueKey('tv-channel-list'),
+                    controller: _channelsScroll,
+                    itemExtent: height,
+                    padding: padding,
+                    physics: physics,
+                    itemCount: items.length,
+                    itemBuilder: tile,
+                  ),
+          );
+        },
+      );
+
   KeyEventResult _navigateChannels(
     KeyEvent event,
     List<MediaItem> items,
     MediaItem? selected,
+    int columns,
+    double rowStride,
+    bool grid,
   ) {
     if (event is! KeyDownEvent || items.isEmpty) return KeyEventResult.ignored;
     final delta = event.logicalKey == LogicalKeyboardKey.arrowDown
-        ? 1
+        ? columns
         : event.logicalKey == LogicalKeyboardKey.arrowUp
+        ? -columns
+        : grid && event.logicalKey == LogicalKeyboardKey.arrowRight
+        ? 1
+        : grid && event.logicalKey == LogicalKeyboardKey.arrowLeft
         ? -1
         : 0;
     if (delta == 0) return KeyEventResult.ignored;
@@ -662,7 +708,7 @@ class LivePageState extends State<LivePage> {
     _select(items[next]);
     if (_channelsScroll.hasClients) {
       _channelsScroll.animateTo(
-        (next * (NovaAdaptiveScope.isAndroid(context) ? 72.0 : 86.0)).clamp(
+        ((next ~/ columns) * rowStride).clamp(
           0.0,
           _channelsScroll.position.maxScrollExtent,
         ),
@@ -671,6 +717,49 @@ class LivePageState extends State<LivePage> {
       );
     }
     return KeyEventResult.handled;
+  }
+
+  Widget _channelCard(MediaItem item, bool selected) {
+    final app = widget.controller;
+    final favorite = app.favorites.contains(item.id);
+    final border = BorderRadius.circular(12);
+    return Material(
+      color: selected
+          ? Theme.of(context).colorScheme.primary.withAlpha(35)
+          : novaSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: border,
+        side: BorderSide(color: selected ? novaHighlight : Colors.white12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          InkWell(
+            onTap: () => _select(item),
+            borderRadius: border,
+            child: LiveChannelArtwork(controller: app, channel: item),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: IconButton(
+              tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              padding: EdgeInsets.zero,
+              onPressed: () => app.toggleFavorite(item.id),
+              icon: Icon(
+                favorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 15,
+                color: favorite ? novaHighlight : novaMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _emptyChannels() => Center(

@@ -12,6 +12,7 @@ import '../widgets/search_field.dart';
 import '../widgets/live_guide_hud.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/channel_programme.dart';
+import '../widgets/live_channel_grid.dart';
 import '../../player/tv_channel_panel.dart';
 
 class TvLive extends StatefulWidget {
@@ -131,7 +132,10 @@ class TvLiveState extends State<TvLive> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (_, bounds) => _buildLive(bounds.maxWidth));
+
+  Widget _buildLive(double width) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
       final app = widget.controller;
@@ -159,13 +163,16 @@ class TvLiveState extends State<TvLive> {
                   .toList(growable: false);
       }
       final channels = _filteredChannels;
-      final rowHeight =
-          104.0 +
-          (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(
-                0,
-                double.infinity,
-              ) *
-              4;
+      final grid = app.settings.liveChannelGrid;
+      final columns = grid ? liveGridColumns((width - 20) * 4 / 11) : 1;
+      final rowHeight = grid
+          ? liveGridTileHeight(context)
+          : 104.0 +
+                (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(
+                      0,
+                      double.infinity,
+                    ) *
+                    4;
       if (!_initialFocusRequested && channels.isNotEmpty) {
         _initialFocusRequested = true;
         final requestedIndex = channels.indexWhere(
@@ -174,7 +181,8 @@ class TvLiveState extends State<TvLive> {
         final index = requestedIndex < 0 ? 0 : requestedIndex;
         _entryFocusId = channels[index].id;
         _channelScroll = ScrollController(
-          initialScrollOffset: index * rowHeight,
+          initialScrollOffset:
+              (index ~/ columns) * (rowHeight + (grid ? 8 : 0)),
         );
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _firstChannelFocus.requestFocus();
@@ -272,67 +280,93 @@ class TvLiveState extends State<TvLive> {
                 ),
                 const SizedBox(height: 10),
                 Expanded(
-                  child: ListView.builder(
-                    controller: _channelScroll,
-                    itemExtent: rowHeight,
-                    itemCount: channels.length,
-                    itemBuilder: (context, index) {
-                      final item = channels[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: TvTile(
-                          key: ValueKey('tv-channel-${item.id}'),
-                          focusNode: item.id == _entryFocusId
-                              ? _firstChannelFocus
-                              : null,
-                          selected: selected?.id == item.id,
-                          label: item.title,
-                          onPressed: () {
-                            if (_watching &&
-                                selected?.id == item.id &&
-                                _selectedId == item.id) {
-                              _fullscreen.value++;
-                            } else {
-                              _selectChannel(item);
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 13,
-                            ),
-                            child: Row(
-                              children: [
-                                ChannelLogo(
-                                  title: item.title,
-                                  url: app.posterFor(item),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 16),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      ChannelProgramme(
-                                        controller: app,
-                                        channel: item,
-                                      ),
-                                    ],
+                  child: Builder(
+                    builder: (context) {
+                      Widget tile(BuildContext context, int index) {
+                        final item = channels[index];
+                        return Padding(
+                          padding: grid
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.only(bottom: 6),
+                          child: TvTile(
+                            key: ValueKey('tv-channel-${item.id}'),
+                            focusNode: item.id == _entryFocusId
+                                ? _firstChannelFocus
+                                : null,
+                            selected: selected?.id == item.id,
+                            label: item.title,
+                            onPressed: () {
+                              if (_watching &&
+                                  selected?.id == item.id &&
+                                  _selectedId == item.id) {
+                                _fullscreen.value++;
+                              } else {
+                                _selectChannel(item);
+                              }
+                            },
+                            child: grid
+                                ? LiveChannelArtwork(
+                                    controller: app,
+                                    channel: item,
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 13,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        ChannelLogo(
+                                          title: item.title,
+                                          url: app.posterFor(item),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.title,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              ChannelProgramme(
+                                                controller: app,
+                                                channel: item,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
                           ),
-                        ),
-                      );
+                        );
+                      }
+
+                      return grid
+                          ? GridView.builder(
+                              key: const ValueKey('tv-live-channel-grid'),
+                              controller: _channelScroll,
+                              gridDelegate: liveGridDelegate(
+                                columns,
+                                rowHeight,
+                              ),
+                              itemCount: channels.length,
+                              itemBuilder: tile,
+                            )
+                          : ListView.builder(
+                              controller: _channelScroll,
+                              itemExtent: rowHeight,
+                              itemCount: channels.length,
+                              itemBuilder: tile,
+                            );
                     },
                   ),
                 ),

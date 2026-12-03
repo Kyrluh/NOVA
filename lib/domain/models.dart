@@ -204,6 +204,7 @@ class AppSettings {
     this.accent = 0xff8b5cf6,
     this.posterScale = 1,
     this.catalogColumns = 0,
+    this.liveChannelGrid = false,
     this.animations = true,
     this.autoPreview = false,
     this.playbackRate = 1,
@@ -225,6 +226,7 @@ class AppSettings {
 
   /// Zero keeps the adaptive layout; positive values request this many columns.
   final int catalogColumns;
+  final bool liveChannelGrid;
   final bool animations;
   final bool autoPreview;
   final double playbackRate;
@@ -244,6 +246,7 @@ class AppSettings {
     int? accent,
     double? posterScale,
     int? catalogColumns,
+    bool? liveChannelGrid,
     bool? animations,
     bool? autoPreview,
     double? playbackRate,
@@ -262,6 +265,7 @@ class AppSettings {
     'accent': accent ?? this.accent,
     'posterScale': posterScale ?? this.posterScale,
     'catalogColumns': catalogColumns ?? this.catalogColumns,
+    'liveChannelGrid': liveChannelGrid ?? this.liveChannelGrid,
     'animations': animations ?? this.animations,
     'autoPreview': autoPreview ?? this.autoPreview,
     'playbackRate': playbackRate ?? this.playbackRate,
@@ -287,6 +291,7 @@ class AppSettings {
           : const AppSettings().accent,
       posterScale: _bounded(json['posterScale'], .75, 1.5, 1),
       catalogColumns: _boundedInt(json['catalogColumns'], 0, 12, 0),
+      liveChannelGrid: _boolean(json['liveChannelGrid'], false),
       animations: _boolean(json['animations'], true),
       autoPreview: _boolean(json['autoPreview'], false),
       playbackRate: playbackRates.contains(json['playbackRate'])
@@ -315,6 +320,7 @@ class AppSettings {
     'accent': accent,
     'posterScale': posterScale,
     'catalogColumns': catalogColumns,
+    'liveChannelGrid': liveChannelGrid,
     'animations': animations,
     'autoPreview': autoPreview,
     'playbackRate': playbackRate,

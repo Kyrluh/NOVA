@@ -63,38 +63,45 @@ void main() {
     expect(app.watchlistItems, isEmpty);
   });
 
-  testWidgets(
-    'TV entry focuses and reveals the requested channel instead of the first',
-    (tester) async {
-      final app = await _start(tester);
-      final channels = app.items
-          .where((item) => item.kind == MediaKind.live)
-          .toList();
-      expect(channels.length, greaterThan(1));
-      for (final requested in [null, channels.last.id]) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: novaTvTheme(app.settings.accent),
-            home: Scaffold(
-              body: TvLive(
-                key: ValueKey(requested),
-                controller: app,
-                nativeReady: false,
-                initialChannelId: requested,
+  for (final grid in [false, true]) {
+    testWidgets(
+      'TV entry reveals and focuses the requested channel (grid: $grid)',
+      (tester) async {
+        final app = await _start(tester);
+        app.updateSettings(app.settings.copyWith(liveChannelGrid: grid));
+        final channels = app.items
+            .where((item) => item.kind == MediaKind.live)
+            .toList();
+        expect(channels.length, greaterThan(1));
+        for (final requested in [null, channels.last.id]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: novaTvTheme(app.settings.accent),
+              home: Scaffold(
+                body: TvLive(
+                  key: ValueKey(requested),
+                  controller: app,
+                  nativeReady: false,
+                  initialChannelId: requested,
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final expected = requested ?? channels.first.id;
-        final row = find.byKey(ValueKey('tv-channel-$expected'));
-        expect(row.hitTestable(), findsOneWidget);
-        expect(tester.widget<TvTile>(row).focusNode?.hasFocus, isTrue);
-        expect(tester.widget<TvTile>(row).selected, isTrue);
-        expect(tester.takeException(), isNull);
-      }
-    },
-  );
+          );
+          await tester.pumpAndSettle();
+          final expected = requested ?? channels.first.id;
+          final row = find.byKey(ValueKey('tv-channel-$expected'));
+          expect(row.hitTestable(), findsOneWidget);
+          expect(tester.widget<TvTile>(row).focusNode?.hasFocus, isTrue);
+          expect(tester.widget<TvTile>(row).selected, isTrue);
+          expect(
+            find.byKey(const ValueKey('tv-live-channel-grid')),
+            grid ? findsOneWidget : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
   testWidgets(
     'TV header utilities and grouped settings return to the current catalogue',
     (tester) async {
@@ -114,6 +121,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tv-settings-library')));
       await tester.pumpAndSettle();
       expect(find.text('Affiches par ligne · Films et Séries'), findsOneWidget);
+      final layout = find.byKey(const ValueKey('live-channel-layout-setting'));
+      expect(tester.widget<SwitchListTile>(layout).value, isFalse);
+      await tester.ensureVisible(layout);
+      await tester.tap(layout);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(layout).value, isTrue);
       expect(find.text('Tri, langues et catégories'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

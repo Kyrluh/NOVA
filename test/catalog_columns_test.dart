@@ -19,10 +19,13 @@ void main() {
       final app = AppController(store: store);
       await app.init();
       expect(app.settings.catalogColumns, 0);
-      app.updateSettings(app.settings.copyWith(catalogColumns: 5));
+      app.updateSettings(
+        app.settings.copyWith(catalogColumns: 5, liveChannelGrid: true),
+      );
       final other = app.createProfile('Autre');
       app.selectProfile(other);
       expect(app.settings.catalogColumns, 0);
+      expect(app.settings.liveChannelGrid, isFalse);
       app.selectProfile('main');
       expect(app.settings.catalogColumns, 5);
       await app.flush();
@@ -30,6 +33,7 @@ void main() {
       final restored = AppController(store: store);
       await restored.init();
       expect(restored.settings.catalogColumns, 5);
+      expect(restored.settings.liveChannelGrid, isTrue);
       expect(AppSettings.fromJson({'catalogColumns': -1}).catalogColumns, 0);
       expect(AppSettings.fromJson({'catalogColumns': 50}).catalogColumns, 12);
       restored.dispose();

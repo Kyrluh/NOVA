@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../widgets/platform_logo.dart';
 import '../widgets/catalog_columns_setting.dart';
+import '../widgets/live_channel_grid.dart';
 import '../pages/profiles_page.dart';
 import '../pages/home_hub.dart';
 
@@ -754,6 +755,7 @@ class _NovaTvShellState extends State<NovaTvShell> {
                 ),
                 const SizedBox(height: 22),
                 CatalogColumnsSetting(controller: app),
+                LiveChannelLayoutSetting(controller: app),
                 const SizedBox(height: 22),
                 OutlinedButton.icon(
                   onPressed: _organize,
