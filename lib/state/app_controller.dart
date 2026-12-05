@@ -739,18 +739,23 @@ class AppController extends ChangeNotifier {
   bool _applyInitialCategoryFilters() {
     final profile = _profiles[_activeProfileId];
     final revision = sources?.catalogRevision ?? -1;
-    if (profile?['useInitialCatalogFilters'] != true ||
-        _defaultsCatalogRevision == revision) {
+    if (profile == null || _defaultsCatalogRevision == revision) {
       return false;
     }
+    final selectedKinds = profile['initialCatalogFilterKinds'] as List? ?? [];
+    final allKinds = profile['useInitialCatalogFilters'] == true;
+    if (!allKinds && selectedKinds.isEmpty) return false;
     _defaultsCatalogRevision = revision;
-    final applied = (profile!['initialCategoryGroups'] as List? ?? [])
+    final applied = (profile['initialCategoryGroups'] as List? ?? [])
         .whereType<String>()
         .toSet();
     final groups = <String, List<MediaItem>>{};
     for (final item in allItems) {
-      if (item.sourceId == null) continue;
-      final group = '${Uri.encodeComponent(item.sourceId!)}|${item.kind.name}';
+      if (item.sourceId == null ||
+          (!allKinds && !selectedKinds.contains(item.kind.name))) {
+        continue;
+      }
+      final group = _initialCategoryGroup(item);
       if (!applied.contains(group)) (groups[group] ??= []).add(item);
     }
     if (groups.isEmpty) return false;
@@ -780,6 +785,9 @@ class AppController extends ChangeNotifier {
     _preferencesRevision++;
     return true;
   }
+
+  String _initialCategoryGroup(MediaItem item) =>
+      '${Uri.encodeComponent(item.sourceId!)}|${item.kind.name}';
 
   /// Dedicated TV builds had no channel-order control. Reset legacy choices
   /// once per profile, preserving filters and future explicit sorting choices.
@@ -1041,6 +1049,38 @@ class AppController extends ChangeNotifier {
         () => unawaited(_refreshSelectedSources()),
       );
     }
+  }
+
+  void restoreInitialCatalogFilters(MediaKind kind) {
+    final initial = initialCatalogPreferences().ruleFor(kind);
+    final profile = _profiles[_activeProfileId]!;
+    final applied = (profile['initialCategoryGroups'] as List? ?? [])
+        .whereType<String>()
+        .toSet();
+    final hiddenCategories = <String>{};
+    for (final item in allItems) {
+      if (item.kind != kind || item.sourceId == null) continue;
+      applied.add(_initialCategoryGroup(item));
+      if (initiallyHiddenCategory(item)) {
+        hiddenCategories.add(catalogCategoryKey(item));
+      }
+    }
+    profile['initialCategoryGroups'] = applied.toList();
+    profile['initialCatalogFilterKinds'] = {
+      ...(profile['initialCatalogFilterKinds'] as List? ?? [])
+          .whereType<String>(),
+      kind.name,
+    }.toList();
+    final rule = _catalogPreferences.ruleFor(kind);
+    updateCatalogPreferences(
+      _catalogPreferences.copyWithRule(
+        kind,
+        rule.copyWith(
+          hiddenLanguages: initial.hiddenLanguages,
+          hiddenCategories: hiddenCategories,
+        ),
+      ),
+    );
   }
 
   Future<void> _refreshSelectedSources() async {
@@ -1576,7 +1616,10 @@ class AppController extends ChangeNotifier {
 
   void resetData() {
     final profile = _profiles[_activeProfileId];
-    if (profile != null) profile['useInitialCatalogFilters'] = false;
+    if (profile != null) {
+      profile['useInitialCatalogFilters'] = false;
+      profile.remove('initialCatalogFilterKinds');
+    }
     _settings = const AppSettings();
     _catalogPreferences = const CatalogPreferences();
     _platformPreferences = const PlatformPreferences();

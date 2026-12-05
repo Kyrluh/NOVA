@@ -49,6 +49,8 @@ Future<(AppController, SourceController)> start(
             name: 'Fixture',
             kind: SourceKind.xtream,
             address: 'https://example.test',
+            username: 'fixture-user',
+            password: 'fixture-password',
           ),
           catalog: SourceCatalog(items: fixture('different-installation')),
           programmes: const [],
@@ -133,7 +135,7 @@ void main() {
           ),
         ),
       );
-      await sources.refresh('different-installation');
+      await sources.refresh('different-installation', completeCatalog: true);
       expect(
         app.items.map((i) => i.id),
         containsAll([
@@ -176,6 +178,81 @@ void main() {
     app.selectProfile('main');
     expect(app.items.length, 9);
   });
+
+  test(
+    'Restoring filters only resets visibility for the chosen kind',
+    () async {
+      final store = MemoryLocalStore();
+      final (app, _) = await start(store);
+      final previous = app.catalogPreferences;
+      final movie = previous.ruleFor(MediaKind.movie);
+      final categoryOrder = [...movie.hiddenCategories];
+      app.updateCatalogPreferences(
+        previous.copyWithRule(
+          MediaKind.movie,
+          movie.copyWith(
+            hiddenLanguages: {},
+            hiddenCategories: {},
+            order: CatalogOrder.category,
+            categoryOrder: categoryOrder,
+          ),
+        ),
+      );
+      app.restoreInitialCatalogFilters(MediaKind.movie);
+      final restored = app.catalogPreferences.ruleFor(MediaKind.movie);
+      expect(restored.hiddenLanguages, movie.hiddenLanguages);
+      expect(restored.hiddenCategories, movie.hiddenCategories);
+      expect(restored.categoryOrder, categoryOrder);
+      expect(restored.order, CatalogOrder.category);
+      expect(
+        app.catalogPreferences.ruleFor(MediaKind.series).toJson(),
+        previous.ruleFor(MediaKind.series).toJson(),
+      );
+    },
+  );
+
+  test(
+    'A later source receives the preset without re-hiding existing choices',
+    () async {
+      final (app, sources) = await start(
+        MemoryLocalStore({
+          'catalogPreferences': const CatalogPreferences().toJson(),
+        }),
+      );
+      app.restoreInitialCatalogFilters(MediaKind.movie);
+      final rule = app.catalogPreferences.ruleFor(MediaKind.movie);
+      app.updateCatalogPreferences(
+        app.catalogPreferences.copyWithRule(
+          MediaKind.movie,
+          rule.copyWith(hiddenCategories: {}),
+        ),
+      );
+      await sources.add(
+        const SourceDraft(
+          name: 'Seconde source',
+          kind: SourceKind.xtream,
+          address: 'https://other.example.test',
+          username: 'fixture-user',
+          password: 'fixture-password',
+        ),
+      );
+      final movie = app.catalogPreferences.ruleFor(MediaKind.movie);
+      expect(movie.hiddenLanguages, contains('es'));
+      expect(movie.hiddenCategories, contains(contains('Karaok%C3%A9')));
+      expect(
+        movie.hiddenCategories,
+        everyElement(isNot(startsWith('different-installation|'))),
+      );
+      expect(
+        app.items.map((item) => item.id),
+        contains('different-installation:movie-karaoke'),
+      );
+      expect(
+        app.catalogPreferences.ruleFor(MediaKind.series).hiddenCategories,
+        isEmpty,
+      );
+    },
+  );
 }
 
 class _Client extends IptvClient {

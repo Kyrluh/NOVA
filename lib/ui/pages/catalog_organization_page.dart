@@ -49,6 +49,30 @@ class _CatalogOrganizationPageState extends State<CatalogOrganizationPage> {
     app.catalogPreferences.copyWithRule(_kind, value),
   );
 
+  Future<void> _restoreInitialFilters() async {
+    final kind = _kind;
+    final restored = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rétablir les filtres d’origine ?'),
+        content: const Text(
+          'Les langues et catégories visibles de cet onglet reprendront leur sélection d’origine. Ton ordre de tri sera conservé.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Rétablir'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && restored == true) app.restoreInitialCatalogFilters(kind);
+  }
+
   void _selectKind(MediaKind kind) {
     setState(() {
       _kind = kind;
@@ -155,9 +179,35 @@ class _CatalogOrganizationPageState extends State<CatalogOrganizationPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const PageHeading(
-                      title: 'Tri et affichage',
-                      subtitle: 'Choisissez les contenus visibles et leur ordre. Les changements sont enregistrés automatiquement.',
+                    LayoutBuilder(
+                      builder: (context, bounds) {
+                        const heading = PageHeading(
+                          title: 'Tri et affichage',
+                          subtitle: 'Choisissez les contenus visibles et leur ordre. Les changements sont enregistrés automatiquement.',
+                        );
+                        final restore = OutlinedButton.icon(
+                          key: const Key('catalog-restore-initial-filters'),
+                          onPressed: _restoreInitialFilters,
+                          icon: const Icon(Icons.filter_list),
+                          label: const Text('Filtres d’origine'),
+                        );
+                        if (bounds.maxWidth < 620) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              heading,
+                              const SizedBox(height: 8),
+                              restore,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            const Expanded(child: heading),
+                            restore,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 24),
                     Wrap(

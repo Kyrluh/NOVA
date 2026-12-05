@@ -15,6 +15,41 @@ import 'package:nova_iptv/ui/pages/live_page.dart';
 import 'package:nova_iptv/ui/pages/settings_page.dart';
 
 void main() {
+  testWidgets(
+    'Original filters restore from Tri et affichage after confirmation',
+    (tester) async {
+      final session = await _start(tester, seedFilters: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CatalogOrganizationPage(controller: session.app),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final restore = find.byKey(const Key('catalog-restore-initial-filters'));
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(
+        session.app.catalogPreferences.ruleFor(MediaKind.live).hiddenLanguages,
+        isEmpty,
+      );
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rétablir'));
+      await tester.pumpAndSettle();
+      expect(
+        session.app.catalogPreferences.ruleFor(MediaKind.live).hiddenLanguages,
+        contains('de'),
+      );
+      expect(
+        session.app.catalogPreferences.ruleFor(MediaKind.movie).hiddenLanguages,
+        isEmpty,
+      );
+    },
+  );
   testWidgets('Navigation exposes independent language rules and saves them', (
     tester,
   ) async {
@@ -330,6 +365,7 @@ Future<({AppController app, MemoryLocalStore store})> _start(
   WidgetTester tester, {
   Size size = const Size(1440, 900),
   List<MediaItem> items = _items,
+  bool seedFilters = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -354,6 +390,7 @@ Future<({AppController app, MemoryLocalStore store})> _start(
   );
   final store = MemoryLocalStore({
     'settings': {'animations': false},
+    if (!seedFilters) 'catalogPreferences': const CatalogPreferences().toJson(),
   });
   final app = AppController(store: store, sources: sources);
   await app.init();
