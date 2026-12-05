@@ -284,6 +284,23 @@ class SourceController extends ChangeNotifier {
 
   SourceDraft? draftFor(String id) => _records[id]?.config.draft;
 
+  String? get savedKyrluPassword {
+    final saved = <String>{};
+    final presets = <String>{};
+    for (final record in _records.values) {
+      final config = record.config;
+      if (config.kind != SourceKind.xtream ||
+          config.provider != 'kyrlu' ||
+          config.password.isEmpty) {
+        continue;
+      }
+      saved.add(config.password);
+      if (config.usePresetPassword) presets.add(config.password);
+    }
+    if (presets.length == 1) return presets.single;
+    return saved.length == 1 ? saved.single : null;
+  }
+
   Future<String> test(SourceDraft draft, {CancellationToken? cancel}) async {
     _checkOpen();
     _validateDraft(draft);

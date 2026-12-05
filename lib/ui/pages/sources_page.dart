@@ -483,11 +483,12 @@ class _SourceFormState extends State<_SourceForm> {
   String _serverChoice = 'custom';
   String _customAddress = '';
   bool _usePreset = false;
+  late final String? _presetPassword;
   bool get _presetActive =>
       _kind == SourceKind.xtream &&
       _provider == 'kyrlu' &&
       _usePreset &&
-      ProviderPresets.kyrluAvailable;
+      _presetPassword != null;
   bool _showPassword = false;
   bool _busy = false;
   bool _saving = false;
@@ -501,8 +502,13 @@ class _SourceFormState extends State<_SourceForm> {
     final draft = widget.initial;
     _kind = draft?.kind ?? SourceKind.xtream;
     _provider = draft?.provider ?? 'other';
-    _usePreset =
-        draft?.usePresetPassword == true && ProviderPresets.kyrluAvailable;
+    _presetPassword =
+        draft?.usePresetPassword == true && draft!.password.isNotEmpty
+        ? draft.password
+        : ProviderPresets.kyrluAvailable
+        ? ProviderPresets.kyrluPassword
+        : widget.controller.savedKyrluPassword;
+    _usePreset = draft?.usePresetPassword == true && _presetPassword != null;
     _name = TextEditingController(text: draft?.name ?? '');
     _address = TextEditingController(text: draft?.address ?? '');
     _syncServerChoice();
@@ -547,7 +553,7 @@ class _SourceFormState extends State<_SourceForm> {
     address: _address.text.trim(),
     username: _kind == SourceKind.xtream ? _username.text.trim() : '',
     password: _kind == SourceKind.xtream
-        ? (_presetActive ? ProviderPresets.kyrluPassword : _password.text)
+        ? (_presetActive ? _presetPassword! : _password.text)
         : '',
     provider: _kind == SourceKind.xtream ? _provider : 'other',
     usePresetPassword: _presetActive,
@@ -790,7 +796,7 @@ class _SourceFormState extends State<_SourceForm> {
                                         _provider = value!;
                                         _usePreset =
                                             _provider == 'kyrlu' &&
-                                            ProviderPresets.kyrluAvailable;
+                                            _presetPassword != null;
                                         _showPassword = false;
                                         _error = null;
                                         _testResult = null;
@@ -968,7 +974,7 @@ class _SourceFormState extends State<_SourceForm> {
                                 items: [
                                   DropdownMenuItem(
                                     value: true,
-                                    enabled: ProviderPresets.kyrluAvailable,
+                                    enabled: _presetPassword != null,
                                     child: const Text('MDP prédéfini'),
                                   ),
                                   const DropdownMenuItem(
@@ -995,9 +1001,9 @@ class _SourceFormState extends State<_SourceForm> {
                                       },
                               ),
                               const SizedBox(height: 12),
-                              if (!ProviderPresets.kyrluAvailable)
+                              if (_presetPassword == null)
                                 const Text(
-                                  'MDP prédéfini indisponible dans cette compilation. Choisissez Autre.',
+                                  'Saisissez le mot de passe une première fois dans Autre. NOVA pourra le réutiliser depuis une source Kyrlu enregistrée.',
                                 ),
                             ],
                             if (!_presetActive)

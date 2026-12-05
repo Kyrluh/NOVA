@@ -182,9 +182,9 @@ void main() {
     },
   );
   testWidgets(
-    'Kyrlu preset and custom password apply only to default-first Xtream',
+    'Kyrlu can reuse a saved password in a public build or accept a custom one',
     (tester) async {
-      final controller = _FakeSources();
+      final controller = _FakeSources()..savedKyrluPassword = 'fixture-preset';
       await _start(tester, controller);
       await tester.tap(find.byKey(const Key('add-source')));
       await tester.pumpAndSettle();
@@ -531,6 +531,9 @@ Future<void> _selectKind(WidgetTester tester, String name) async {
 }
 
 class _FakeSources extends ChangeNotifier implements SourceController {
+  @override
+  String? savedKyrluPassword;
+
   final _sources = <SourceSummary>[];
   final _drafts = <String, SourceDraft>{};
   final saved = <SourceDraft>[];
