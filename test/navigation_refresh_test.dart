@@ -20,6 +20,42 @@ import 'package:nova_iptv/ui/theme.dart';
 import 'package:nova_iptv/updates/app_updates.dart';
 
 void main() {
+  testWidgets(
+    'Changing visibility applies immediately without reloading sources',
+    (tester) async {
+      final source = _ReloadProbe();
+      final app = AppController(store: MemoryLocalStore(), sources: source);
+      addTearDown(() {
+        app.dispose();
+        source.dispose();
+      });
+      await app.init();
+      const hidden = CatalogPreferences(
+        rules: {
+          MediaKind.live: CatalogRule(
+            hiddenLanguages: {'en'},
+            hiddenCategories: {'fixture|live|Europe'},
+          ),
+        },
+      );
+      app.updateCatalogPreferences(hidden);
+      expect(app.catalogPreferences.ruleFor(MediaKind.live).hiddenLanguages, {
+        'en',
+      });
+      await tester.pump(const Duration(seconds: 1));
+      app.updateCatalogPreferences(const CatalogPreferences());
+      expect(
+        app.catalogPreferences.ruleFor(MediaKind.live).hiddenCategories,
+        isEmpty,
+      );
+      expect(
+        app.catalogPreferences.ruleFor(MediaKind.live).hiddenLanguages,
+        isEmpty,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(source.reloads, 0);
+    },
+  );
   test('Initial catalogue is complete; refresh skips hidden categories and keeps their cache', () async {
     final requests = <Uri>[];
     final client = IptvClient(
@@ -258,6 +294,18 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _ReloadProbe extends SourceController {
+  _ReloadProbe()
+    : super(repository: MemorySourceRepository(), client: IptvClient());
+
+  int reloads = 0;
+
+  @override
+  Future<void> reloadSources() async {
+    reloads++;
+  }
 }
 
 class _CleanupService extends AppUpdateService {

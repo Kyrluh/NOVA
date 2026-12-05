@@ -52,7 +52,6 @@ class AppController extends ChangeNotifier {
   final _syncMediaKeys = <String, String>{};
   final _syncKnownKeys = <String>{};
   int _driveProfileGeneration = 0;
-  Timer? _selectionRefreshTimer;
   final Map<String, Map<String, dynamic>> _profiles = {};
   String _activeProfileId = 'main';
   bool _profileChosen = false;
@@ -1031,24 +1030,9 @@ class AppController extends ChangeNotifier {
   }
 
   void updateCatalogPreferences(CatalogPreferences preferences) {
-    final previous = _catalogPreferences;
     _catalogPreferences = CatalogPreferences.fromJson(preferences.toJson());
     _preferencesRevision++;
     _changed();
-    final expanded = MediaKind.values.any((kind) {
-      final before = previous.ruleFor(kind), after = preferences.ruleFor(kind);
-      return before.hiddenLanguages
-              .difference(after.hiddenLanguages)
-              .isNotEmpty ||
-          before.hiddenCategories.difference(after.hiddenCategories).isNotEmpty;
-    });
-    if (expanded && sources != null) {
-      _selectionRefreshTimer?.cancel();
-      _selectionRefreshTimer = Timer(
-        const Duration(milliseconds: 800),
-        () => unawaited(_refreshSelectedSources()),
-      );
-    }
   }
 
   void restoreInitialCatalogFilters(MediaKind kind) {
@@ -1081,14 +1065,6 @@ class AppController extends ChangeNotifier {
         ),
       ),
     );
-  }
-
-  Future<void> _refreshSelectedSources() async {
-    try {
-      await sources?.reloadSources();
-    } catch (_) {
-      /* Source errors are exposed by the controller. */
-    }
   }
 
   void updatePlatformPreferences(PlatformPreferences preferences) {
@@ -1711,7 +1687,6 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> shutdown() async {
-    _selectionRefreshTimer?.cancel();
     _driveTimer?.cancel();
     _listSyncTimer?.cancel();
     var closing = true;
@@ -1731,7 +1706,6 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _selectionRefreshTimer?.cancel();
     _detailPrefetchTimer?.cancel();
     _detailQueue.clear();
     _disposed = true;
