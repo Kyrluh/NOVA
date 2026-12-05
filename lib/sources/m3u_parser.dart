@@ -106,6 +106,7 @@ SourceCatalog parseM3u(String document, SourceConfig config, Uri base) {
       title: name?.isNotEmpty == true ? name! : 'Média ${items.length + 1}',
       kind: kind,
       category: group.isEmpty ? 'Sans catégorie' : group,
+      genre: attributes['tvg-genre'] ?? attributes['genre'] ?? '',
       description: '',
       year: 0,
       durationMinutes: 0,

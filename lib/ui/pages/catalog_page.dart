@@ -6,6 +6,7 @@ import '../../domain/catalog_preferences.dart';
 import '../../domain/models.dart';
 import '../../domain/recent_catalog.dart';
 import '../../domain/catalog_layout.dart';
+import '../../domain/catalog_genres.dart';
 import '../../state/app_controller.dart';
 import '../theme.dart';
 import '../adaptive.dart';
@@ -150,28 +151,39 @@ class _MediaCatalogPageState extends State<MediaCatalogPage> {
         final catalog = widget.controller.items
             .where((item) => item.kind == widget.kind)
             .toList();
-        final categories = catalog
-            .expand(
-              (item) =>
-                  widget.controller.variantsFor(item).map((v) => v.category),
-            )
-            .toSet()
+        final genreIndex = CatalogGenreIndex();
+        final categories = <String>{};
+        final selection = _category;
+        final matching = <String>{};
+        for (final item in catalog) {
+          for (final variant in widget.controller.variantsFor(item)) {
+            for (final group in genreIndex.groupsFor(variant)) {
+              categories.add(group);
+              if (group == selection) matching.add(item.id);
+            }
+          }
+        }
+        final providerGroups = categories
+            .where((group) => !group.startsWith(catalogGenrePrefix))
             .toList();
         if (widget.controller.catalogPreferences.ruleFor(widget.kind).order !=
             CatalogOrder.category) {
-          categories.sort();
+          providerGroups.sort();
         }
-        categories.insert(0, _recent);
-        if (_category != null && !categories.contains(_category)) {
+        final genreGroups =
+            categories
+                .where((group) => group.startsWith(catalogGenrePrefix))
+                .toList()
+              ..sort();
+        final groups = [_recent, ...genreGroups, ...providerGroups];
+        if (_category != null && !groups.contains(_category)) {
           _category = _recent;
         }
         final query = _normalize(_search.text.trim());
         var items = catalog.where((item) {
           return (_category == null ||
                   _category == _recent ||
-                  widget.controller
-                      .variantsFor(item)
-                      .any((v) => v.category == _category)) &&
+                  matching.contains(item.id)) &&
               (query.isEmpty || _searchText(item).contains(query));
         }).toList();
         if (_category == _recent || _sort == 'recent') {
@@ -300,14 +312,28 @@ class _MediaCatalogPageState extends State<MediaCatalogPage> {
               SizedBox(height: NovaAdaptiveScope.isAndroid(context) ? 10 : 22),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
+                child: FilledButton.tonalIcon(
                   key: const ValueKey('catalog-category-picker'),
-                  onPressed: () => _chooseCategory(categories),
+                  onPressed: () => _chooseCategory(groups),
+                  style: FilledButton.styleFrom(
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                  ),
                   icon: const Icon(Icons.filter_list_rounded, size: 19),
-                  label: Text(
-                    'Catégories · ${_catalogCategoryLabel(_category)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Catégories · ${_catalogCategoryLabel(_category)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.expand_more_rounded, size: 20),
+                    ],
                   ),
                 ),
               ),
@@ -316,14 +342,14 @@ class _MediaCatalogPageState extends State<MediaCatalogPage> {
                 height: NovaAdaptiveScope.isAndroid(context) ? 44 : 48,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: categories.length + 1,
+                  itemCount: groups.length + 1,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final category = index == 0
                         ? _recent
                         : index == 1
                         ? null
-                        : categories[index - 1];
+                        : groups[index - 1];
                     return ChoiceChip(
                       label: Text(
                         category == _recent
@@ -1019,7 +1045,7 @@ class _MediaPosterState extends State<MediaPoster> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onSecondaryTapDown: ongoing
+            onSecondaryTapUp: ongoing
                 ? (details) => _showContextMenu(details.globalPosition)
                 : null,
             onLongPressStart: ongoing

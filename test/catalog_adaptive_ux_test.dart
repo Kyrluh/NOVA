@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nova_iptv/data/demo_catalog.dart';
@@ -11,18 +12,20 @@ import 'package:nova_iptv/state/source_controller.dart';
 import 'package:nova_iptv/ui/adaptive.dart';
 import 'package:nova_iptv/ui/pages/catalog_page.dart';
 import 'package:nova_iptv/ui/theme.dart';
+import 'package:nova_iptv/ui/windows_scroll_behavior.dart';
 
 void main() {
   Future<AppController> start(
     WidgetTester tester, {
     bool mobile = false,
     IptvClient? previewClient,
+    MediaKind kind = MediaKind.movie,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = mobile
         ? const Size(390, 844)
         : const Size(1280, 850);
-    final seed = demoCatalog.firstWhere((item) => item.kind == MediaKind.movie);
+    final seed = demoCatalog.firstWhere((item) => item.kind == kind);
     final items = List<MediaItem>.generate(
       80,
       (index) => MediaItem.fromJson({
@@ -30,6 +33,7 @@ void main() {
         'id': 'adaptive-movie-$index',
         'title': 'Film $index',
         'category': 'Genre $index',
+        if (kind == MediaKind.series && index == 0) 'genre': 'Science Fiction',
         'sourceId': 'adaptive-fixture',
         'detailsLoaded': previewClient == null,
         if (previewClient != null) ...{
@@ -72,6 +76,71 @@ void main() {
     controller: app,
     kind: MediaKind.movie,
     onDetails: (_) {},
+  );
+
+  testWidgets('Series expose genres supplied independently of source groups', (
+    tester,
+  ) async {
+    final app = await start(tester, kind: MediaKind.series);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MediaCatalogPage(
+            controller: app,
+            kind: MediaKind.series,
+            onDetails: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('catalog-category-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Genre · Science-fiction'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 contenu'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Windows secondary drag scrolls but stationary right click still works',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      var clicks = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const NovaScrollBehavior(),
+          home: Scaffold(
+            body: ListView.builder(
+              controller: controller,
+              itemExtent: 60,
+              itemCount: 50,
+              itemBuilder: (_, index) => GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onSecondaryTapUp: (_) => clicks++,
+                child: Text('Ligne $index'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final drag = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await drag.down(const Offset(100, 350));
+      await drag.moveBy(const Offset(0, -45));
+      await drag.moveBy(const Offset(0, -135));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(controller.offset, greaterThan(0));
+      expect(clicks, 0);
+      await drag.down(const Offset(100, 350));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(clicks, 1);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.windows}),
   );
 
   testWidgets('Scrolling preloads new synopses before a card is opened', (

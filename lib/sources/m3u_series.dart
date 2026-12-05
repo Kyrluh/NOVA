@@ -233,6 +233,7 @@ class _SeriesGroup {
       durationMinutes: 0,
       palette: first.palette,
       subtitle: first.subtitle,
+      genre: first.genre,
       art: first.art,
       sourceId: first.sourceId,
       detailsLoaded: true,

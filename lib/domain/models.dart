@@ -23,6 +23,7 @@ class MediaItem {
     this.tvgId,
     this.detailsLoaded = false,
     this.addedAt,
+    this.genre = '',
   });
 
   final String id;
@@ -43,6 +44,7 @@ class MediaItem {
   final String? tvgId;
   final bool detailsLoaded;
   final DateTime? addedAt;
+  final String genre;
   bool get isDemo => sourceId == null;
 
   MediaItem copyWith({
@@ -60,6 +62,7 @@ class MediaItem {
     String? tvgId,
     bool? detailsLoaded,
     DateTime? addedAt,
+    String? genre,
   }) => MediaItem(
     id: id,
     title: title ?? this.title,
@@ -79,6 +82,7 @@ class MediaItem {
     tvgId: tvgId ?? this.tvgId,
     detailsLoaded: detailsLoaded ?? this.detailsLoaded,
     addedAt: addedAt ?? this.addedAt,
+    genre: genre ?? this.genre,
   );
 
   Map<String, dynamic> toJson() => {
@@ -100,6 +104,7 @@ class MediaItem {
     'tvgId': tvgId,
     'detailsLoaded': detailsLoaded,
     'addedAt': addedAt?.toUtc().toIso8601String(),
+    if (genre.isNotEmpty) 'genre': genre,
   };
 
   factory MediaItem.fromJson(Map<String, dynamic> data) {
@@ -129,6 +134,7 @@ class MediaItem {
       tvgId: data['tvgId'] as String?,
       detailsLoaded: data['detailsLoaded'] == true,
       addedAt: DateTime.tryParse(data['addedAt']?.toString() ?? ''),
+      genre: _text(data['genre']),
       seasons: (data['seasons'] as List? ?? const [])
           .map((s) => DemoSeason.fromJson(Map<String, dynamic>.from(s as Map)))
           .toList(growable: false),

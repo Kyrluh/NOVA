@@ -10,6 +10,7 @@ import 'ui/tv/tv_widgets.dart';
 import 'ui/pages/profiles_page.dart';
 import 'ui/window_close_host.dart';
 import 'ui/pages/source_loading_page.dart';
+import 'ui/windows_scroll_behavior.dart';
 
 class NovaApp extends StatelessWidget {
   const NovaApp({
@@ -44,6 +45,7 @@ class NovaApp extends StatelessWidget {
         navigatorKey: navigatorKey,
         title: television ? 'NOVA IPTV TV' : 'NOVA IPTV',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const NovaScrollBehavior(),
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/models.dart';
 import '../../domain/recent_catalog.dart';
 import '../../domain/catalog_layout.dart';
+import '../../domain/catalog_genres.dart';
 import '../../state/app_controller.dart';
 import '../widgets/media_artwork.dart';
 import '../widgets/platform_logo.dart';
@@ -94,11 +95,7 @@ class _TvCatalogState extends State<TvCatalog> {
     _indexRecentCategory = widget.recentCategory;
     _resultsDirty = true;
     _groups.clear();
-    for (final item in widget.items) {
-      _groups.addAll(
-        widget.controller.variantsFor(item).map((v) => v.category),
-      );
-    }
+    final genres = CatalogGenreIndex();
     final ordered = widget.recentCategory
         ? recentlyAdded(widget.items)
         : widget.items;
@@ -109,10 +106,17 @@ class _TvCatalogState extends State<TvCatalog> {
           query: '${item.title} ${item.category}'.toLowerCase(),
           categories: widget.controller
               .variantsFor(item)
-              .map((v) => v.category)
+              .expand(
+                widget.recentCategory
+                    ? genres.groupsFor
+                    : (item) => [item.category],
+              )
               .toSet(),
         ),
     ];
+    for (final entry in _indexed) {
+      _groups.addAll(entry.categories);
+    }
   }
 
   @override

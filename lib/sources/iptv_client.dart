@@ -567,6 +567,14 @@ List<Map<String, dynamic>> _rows(Object? value) =>
     value is List ? value.whereType<Map>().map(_object).toList() : [];
 String _text(Object? value) =>
     value is String || value is num ? '$value'.trim() : '';
+String? _genre(Map<String, dynamic> data) {
+  final value = data['genre'] ?? data['genres'];
+  final genre = value is List
+      ? value.map(_text).where((label) => label.isNotEmpty).join(', ')
+      : _text(value);
+  return genre.isEmpty ? null : genre;
+}
+
 int _number(Object? value) => int.tryParse(_text(value)) ?? 0;
 int _year(Object? value) =>
     int.tryParse(
@@ -642,6 +650,7 @@ Future<List<MediaItem>> _parseXtreamList(
       kind: kind,
       category: category.isEmpty ? 'Sans catégorie' : category,
       description: _text(row['plot']),
+      genre: _genre(row) ?? '',
       year: _year(row['year'] ?? row['releaseDate'] ?? row['release_date']),
       durationMinutes: _minutes(row),
       palette: 0xff6671a8,
@@ -696,6 +705,7 @@ Future<MediaItem> _parseXtreamDetails(
   if (item.kind == MediaKind.movie) {
     final movie = _object(root['movie_data']);
     return item.copyWith(
+      genre: _genre(info),
       description: _text(info['plot']).isNotEmpty
           ? _text(info['plot'])
           : item.description,
@@ -778,6 +788,7 @@ Future<MediaItem> _parseXtreamDetails(
     }
   }
   return item.copyWith(
+    genre: _genre(info),
     description: _text(info['plot']).isNotEmpty
         ? _text(info['plot'])
         : item.description,
