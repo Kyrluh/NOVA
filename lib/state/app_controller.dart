@@ -49,8 +49,8 @@ class AppController extends ChangeNotifier {
   Future<void>? _activeSync;
   String? _syncMediaCode;
   List<MediaItem>? _syncMediaCatalog;
-  final _syncMediaKeys = <String, String>{};
-  final _syncKnownKeys = <String>{};
+  var _syncMediaKeys = <String, String>{};
+  var _syncKnownKeys = <String>{};
   int _driveProfileGeneration = 0;
   final Map<String, Map<String, dynamic>> _profiles = {};
   String _activeProfileId = 'main';
@@ -1124,32 +1124,47 @@ class AppController extends ChangeNotifier {
     return ['title', item.kind.name, title, '${variantYear(item)}'];
   }
 
-  void _indexSyncMedia(String code) {
-    final catalog = allItems;
-    if (_syncMediaCode == code && identical(_syncMediaCatalog, catalog)) {
-      return;
-    }
-    _syncMediaCode = code;
-    _syncMediaCatalog = catalog;
-    _syncMediaKeys.clear();
-    _syncKnownKeys.clear();
-    for (final item in catalog) {
-      final parts =
-          driveResume is VpsResumeSync &&
-              item.kind == MediaKind.live &&
-              !item.isDemo
-          ? [
-              'channel',
-              item.tvgId?.trim().toLowerCase() ?? '',
-              internetTitleKey(item.title),
-            ]
-          : _portableIdentity(item);
-      if (parts != null) {
-        final key = driveMediaKey(code, parts);
-        _syncMediaKeys[item.id] = key;
-        _syncKnownKeys.add(key);
+  Future<bool> _indexSyncMedia(String code, bool Function() stillActive) async {
+    while (stillActive()) {
+      final catalog = allItems;
+      if (_syncMediaCode == code && identical(_syncMediaCatalog, catalog)) {
+        return true;
       }
+      final keys = <String, String>{};
+      final knownKeys = <String>{};
+      final slice = Stopwatch()..start();
+      for (final item in catalog) {
+        final parts =
+            driveResume is VpsResumeSync &&
+                item.kind == MediaKind.live &&
+                !item.isDemo
+            ? [
+                'channel',
+                item.tvgId?.trim().toLowerCase() ?? '',
+                internetTitleKey(item.title),
+              ]
+            : _portableIdentity(item);
+        if (parts != null) {
+          final key = driveMediaKey(code, parts);
+          keys[item.id] = key;
+          knownKeys.add(key);
+        }
+        // Let the TV handle input and render frames between batches of titles.
+        if (television && slice.elapsedMicroseconds >= 6000) {
+          await Future<void>.delayed(Duration.zero);
+          if (!stillActive() || !identical(catalog, allItems)) break;
+          slice.reset();
+        }
+      }
+      if (!stillActive()) return false;
+      if (!identical(catalog, allItems)) continue;
+      _syncMediaCode = code;
+      _syncMediaCatalog = catalog;
+      _syncMediaKeys = keys;
+      _syncKnownKeys = knownKeys;
+      return true;
     }
+    return false;
   }
 
   Map<String, dynamic> _exchangeDriveProfile(
@@ -1162,7 +1177,6 @@ class AppController extends ChangeNotifier {
     List<String> strings(Object? value) =>
         value is List ? value.whereType<String>().take(3000).toList() : [];
     final previous = profile['driveProfile'] as Map?;
-    _indexSyncMedia(code);
     final ids = _syncMediaKeys;
     List<String> portableList(Set<String> local, String field) => {
       for (final id in local)
@@ -1326,8 +1340,12 @@ class AppController extends ChangeNotifier {
         profile == _activeProfileId &&
         generation == _driveProfileGeneration;
     drive.exchangeProfile = driveProfileEnabled
-        ? (code, remote) =>
-              stillActive() ? _exchangeDriveProfile(code, remote) : null
+        ? (code, remote) async {
+            if (!await _indexSyncMedia(code, stillActive) || !stillActive()) {
+              return null;
+            }
+            return _exchangeDriveProfile(code, remote);
+          }
         : null;
     drive.requireRemoteProfile =
         _profiles[profile]?['driveJoinPending'] == true;
@@ -1368,7 +1386,9 @@ class AppController extends ChangeNotifier {
           return item.kind == MediaKind.live ? null : _syncMediaKeys[item.id];
         }
 
-        _indexSyncMedia(code);
+        if (!await _indexSyncMedia(code, stillActive) || !stillActive()) {
+          return null;
+        }
 
         final unresolved = <String, DateTime>{};
         for (final entry in remote.values) {
@@ -1412,8 +1432,9 @@ class AppController extends ChangeNotifier {
             }
           }
         }
-        if (!stillActive()) return null;
-        _indexSyncMedia(code);
+        if (!await _indexSyncMedia(code, stillActive) || !stillActive()) {
+          return null;
+        }
         var changed = false;
         DriveResumeEntry? latest(String? key, String? legacyKey, bool reset) {
           final current = remote[key];

@@ -453,7 +453,7 @@ class _FixtureDrive extends DriveResumeSync {
     merge,
   ) async {
     final key = codeFor(profile)!;
-    exchangeProfile?.call(key, remoteProfile);
+    await exchangeProfile?.call(key, remoteProfile);
     uploaded = await merge(key, remote) ?? {};
   }
 }

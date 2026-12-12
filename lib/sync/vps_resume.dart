@@ -246,7 +246,7 @@ class VpsResumeSync extends DriveResumeSync {
         }
       }
     }
-    final sharedProfile = exchangeProfile?.call(code, shared);
+    final sharedProfile = await exchangeProfile?.call(code, shared);
     final local = await merge(code, remote);
     if (_disposed || local == null) return;
     final entries = local.entries.toList()

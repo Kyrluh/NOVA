@@ -117,7 +117,10 @@ class DriveResumeSync extends ChangeNotifier {
   String? _cachedProfile;
   final _fileCache = <String, ({String version, String body})>{};
   bool requireRemoteProfile = false;
-  Map<String, dynamic>? Function(String code, Map<String, dynamic>? remote)?
+  FutureOr<Map<String, dynamic>?> Function(
+    String code,
+    Map<String, dynamic>? remote,
+  )?
   exchangeProfile;
 
   bool get connected => mobile ? _androidAccount != null : _refresh != null;
@@ -700,7 +703,7 @@ class DriveResumeSync extends ChangeNotifier {
         'Profil introuvable dans ce Drive. Synchronisez-le d’abord sur l’appareil d’origine.',
       );
     }
-    final sharedProfile = exchangeProfile?.call(code, remoteProfile);
+    final sharedProfile = await exchangeProfile?.call(code, remoteProfile);
     final local = await merge(code, remote);
     if (_disposed || local == null) return;
     final entries = local.entries.toList()
