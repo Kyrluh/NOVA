@@ -255,16 +255,29 @@ class VpsResumeSync extends DriveResumeSync {
           a.value.progress.lastWatched,
         ),
       );
-    await _api('write', {
-      'device': _device,
-      'snapshot': {
-        'profile': ?sharedProfile,
-        'entries': {
-          for (final entry in entries.take(600))
-            entry.key: entry.value.toJson(),
+    final changedEntries = <String, Map<String, dynamic>>{};
+    for (final entry in entries.take(600)) {
+      final before = remote[entry.key];
+      if (identical(before, entry.value)) continue;
+      final value = entry.value.toJson();
+      if (before == null || !mapEquals(before.toJson(), value)) {
+        changedEntries[entry.key] = value;
+      }
+    }
+    final changedProfile =
+        sharedProfile != null &&
+        jsonEncode(sharedProfile) != jsonEncode(shared);
+    if (changedProfile || changedEntries.isNotEmpty) {
+      // The server merges with the current account snapshot, including writes
+      // from other devices that arrived after this client's read.
+      await _api('write', {
+        'device': _device,
+        'snapshot': {
+          if (changedProfile) 'profile': sharedProfile,
+          'entries': changedEntries,
         },
-      },
-    }, token: account.token);
+      }, token: account.token);
+    }
     _syncTimes[profile] = lastSync = DateTime.now();
   });
 }

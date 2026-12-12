@@ -52,9 +52,6 @@ void main() {
             200,
           );
         }
-        if (route == 'write') {
-          expect(body['snapshot']['entries'][media]['reset'], true);
-        }
         return http.Response('{}', 200);
       });
       final first = VpsResumeSync(
@@ -84,11 +81,97 @@ void main() {
       expect(restored.lastSync, isNotNull);
       await restored.disconnectProfile('main');
       expect(restored.connected, false);
-      expect(calls, ['login', 'read', 'write', 'logout']);
+      expect(calls, ['login', 'read', 'logout']);
       first.dispose();
       restored.dispose();
     },
   );
+
+  test('VPS sends only changes and retries a failed write', () async {
+    final original = 'a' * 64;
+    final changed = 'b' * 64;
+    final entry = DriveResumeEntry.reset(DateTime.now()).toJson();
+    final serverEntries = {original: entry};
+    Map<String, dynamic>? serverProfile;
+    var reads = 0;
+    var writes = 0;
+    final sync = VpsResumeSync(
+      store: MemoryLocalStore(),
+      secrets: _TestSecretStore(),
+      client: MockClient((request) async {
+        switch (request.url.pathSegments.last) {
+          case 'login':
+            return http.Response(
+              jsonEncode({'code': 'c' * 32, 'token': 'd' * 64}),
+              200,
+            );
+          case 'read':
+            reads++;
+            return http.Response(
+              jsonEncode({
+                'snapshots': [
+                  {'entries': serverEntries, 'profile': ?serverProfile},
+                ],
+              }),
+              200,
+            );
+          case 'write':
+            writes++;
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final patch = body['snapshot'] as Map<String, dynamic>;
+            if (writes <= 2) {
+              expect(patch['entries'], {changed: entry});
+              expect(patch.containsKey('profile'), isFalse);
+              if (writes == 1) return http.Response('{}', 500);
+              serverEntries[changed] = entry;
+            } else {
+              expect(patch['entries'], isEmpty);
+              serverProfile = patch['profile'] as Map<String, dynamic>;
+            }
+            return http.Response('{}', 200);
+          default:
+            fail('Unexpected VPS request');
+        }
+      }),
+    );
+    addTearDown(sync.dispose);
+    final code = await sync.authenticate(
+      'NOVA-Test',
+      'test password',
+      create: false,
+    );
+    await sync.bind('main', code!);
+
+    Future<void> synchronize() => sync.sync(
+      'main',
+      (_, remote) async => {
+        ...remote,
+        changed: DriveResumeEntry.fromJson(entry, DateTime.now())!,
+      },
+    );
+
+    await synchronize();
+    expect(sync.problem, isNotNull);
+    expect(sync.lastSync, isNull);
+    await synchronize();
+    expect(sync.problem, isNull);
+    await synchronize();
+    expect(reads, 3);
+    expect(writes, 2);
+
+    final profile = {
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      'data': {
+        'favorites': [changed],
+      },
+    };
+    sync.exchangeProfile = (_, _) => profile;
+    await synchronize();
+    expect(serverProfile, profile);
+    await synchronize();
+    expect(reads, 5);
+    expect(writes, 3);
+  });
 
   test('A synced series reset erases older episode progress but allows a new viewing', () async {
     final resetAt = DateTime.now().subtract(const Duration(minutes: 1));
