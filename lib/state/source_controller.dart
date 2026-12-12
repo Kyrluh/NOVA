@@ -603,14 +603,18 @@ class SourceController extends ChangeNotifier {
     return cached.item;
   }
 
-  Future<MediaItem> details(MediaItem item, {bool background = false}) {
+  Future<MediaItem> details(
+    MediaItem item, {
+    bool background = false,
+    Future<void> Function(MediaItem)? onAvailable,
+  }) {
     if (item.isDemo || item.detailsLoaded) return Future.value(item);
     final existing = _details[item.id];
     if (existing != null) {
       // Opening a card during its background request reuses the response and
       // then saves the opened detail through the normal foreground path.
       return !background && _backgroundDetails.contains(item.id)
-          ? existing.then((_) => details(item))
+          ? existing.then((_) => details(item, onAvailable: onAvailable))
           : existing;
     }
     final record = _records[item.sourceId];
@@ -632,6 +636,7 @@ class SourceController extends ChangeNotifier {
       token,
       background: background,
       cached: cached,
+      onAvailable: onAvailable,
     );
     _details[item.id] = result;
     result.then<void>(
@@ -647,6 +652,7 @@ class SourceController extends ChangeNotifier {
     CancellationToken token, {
     required bool background,
     required MediaItem? cached,
+    required Future<void> Function(MediaItem)? onAvailable,
   }) async {
     final config = record.config;
     try {
@@ -672,6 +678,10 @@ class SourceController extends ChangeNotifier {
           item: detail,
         );
         return detail;
+      }
+      if (onAvailable != null) {
+        await onAvailable(detail);
+        token.throwIfCancelled();
       }
       await _commit(() async {
         final latest = _records[config.id];

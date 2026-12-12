@@ -90,7 +90,9 @@ class _TvDetailsState extends State<TvDetails> {
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _request == 0) _load();
+    });
   }
 
   Future<void> _load() async {
@@ -101,15 +103,27 @@ class _TvDetailsState extends State<TvDetails> {
       _error = null;
     });
     try {
-      final detailed = await widget.controller.loadDetails(_item);
-      if (mounted && request == _request) {
+      bool show(MediaItem detailed) {
+        if (!mounted || request != _request || identical(_item, detailed)) {
+          return false;
+        }
         setState(() {
           _item = detailed;
+          _loading = false;
           _lastResumeId = null;
         });
+        return true;
       }
+
+      final detailed = await widget.controller.loadDetails(
+        _item,
+        onAvailable: (detail) async {
+          if (show(detail)) await WidgetsBinding.instance.endOfFrame;
+        },
+      );
+      show(detailed);
     } catch (_) {
-      if (mounted && request == _request) {
+      if (mounted && request == _request && _loading) {
         setState(
           () => _error = 'Informations indisponibles. Vous pouvez réessayer.',
         );

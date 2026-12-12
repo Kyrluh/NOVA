@@ -668,9 +668,14 @@ class AppController extends ChangeNotifier {
 
   void cancelDetails(MediaItem item) => sources?.cancelDetails(item.id);
 
-  Future<MediaItem> loadDetails(MediaItem item) async {
+  Future<MediaItem> loadDetails(
+    MediaItem item, {
+    Future<void> Function(MediaItem)? onAvailable,
+  }) async {
     item = itemById(item.id) ?? item;
-    return item.isDemo || sources == null ? item : await sources!.details(item);
+    return item.isDemo || sources == null
+        ? item
+        : await sources!.details(item, onAvailable: onAvailable);
   }
 
   String descriptionFor(MediaItem item) {

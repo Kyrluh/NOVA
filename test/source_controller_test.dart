@@ -306,12 +306,26 @@ void main() {
       await controller.init();
       final item = controller.items.single;
       final background = controller.details(item, background: true);
-      final opened = controller.details(item);
+      final visible = Completer<MediaItem>();
+      final painted = Completer<void>();
+      final opened = controller.details(
+        item,
+        onAvailable: (detail) {
+          visible.complete(detail);
+          return painted.future;
+        },
+      );
       expect(client.detailCalls, 1);
       client.detailWaiter!.complete(
         item.copyWith(detailsLoaded: true, description: 'Synopsis préchargé'),
       );
       expect((await background).description, 'Synopsis préchargé');
+      try {
+        expect((await visible.future).description, 'Synopsis préchargé');
+        expect(controller.items.single.detailsLoaded, isFalse);
+      } finally {
+        painted.complete();
+      }
       expect((await opened).description, 'Synopsis préchargé');
       expect(client.detailCalls, 1);
       expect(
